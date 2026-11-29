@@ -27,7 +27,7 @@ const profileOf = (rec) => F.buildingProfile(rec, layout);
 
 test('paired profile: each row is the share of that area’s rated items rated 0 or 1, recomputed from the raw ratings', () => {
   const { a, b } = S.examplePair(pm);
-  const { rows, domain } = F.pairedProfile(profileOf(a.rec), profileOf(b.rec));
+  const { rows } = F.pairedProfile(profileOf(a.rec), profileOf(b.rec));
   assert.equal(rows.length, F.FP_GROUPS.length, 'one row per inspection area, the same rows for both buildings');
   for (const [i, g] of F.FP_GROUPS.entries()) {
     for (const [side, rec] of [['a', a.rec], ['b', b.rec]]) {
@@ -37,10 +37,10 @@ test('paired profile: each row is the share of that area’s rated items rated 0
       assert.equal(row.rated, rated.length, `${g.key} ${side}: rated items`);
       assert.equal(row.low, low.length, `${g.key} ${side}: items rated 0 or 1`);
       assert.equal(row.share, rated.length ? low.length / rated.length : null, 'an unrated area is null, never 0');
+      // the full spread: every rated item is on exactly one step, 0 · 1 · 2 · 3
+      assert.deepEqual([row.mix.lowest, row.mix.low, row.mix.mid, row.mix.top], [0, 1, 2, 3].map((v) => rated.filter((c) => rec.ratings[c] === v).length), `${g.key} ${side}: spread of ratings`);
     }
   }
-  const max = d3.max(rows.flatMap((r) => [r.a.share ?? 0, r.b.share ?? 0]));
-  assert.ok(F.PROFILE_DOMAINS.includes(domain) && domain >= max, 'one end of scale, shared by both sides, that fits every bar');
   assert.equal(a.rec.score, b.rec.score, 'the story pair has the same overall score');
 });
 
@@ -59,17 +59,15 @@ test('paired profile: only real differences are emphasised, at most two, largest
   assert.equal(same.rows.filter((r) => r.strong).length, 0, 'identical profiles never look different');
 });
 
-test('paired profile: the scale end is the smallest round value that fits, across many real same-score pairs', () => {
-  let checked = 0;
-  for (const score of [70, 79, 85, 92, 96]) {
-    for (const [x, y] of F.sameScorePairs(pm.latest, score, pm.cats).slice(0, 5)) {
-      const { rows, domain } = F.pairedProfile(profileOf(x), profileOf(y));
-      const max = d3.max(rows.flatMap((r) => [r.a.share ?? 0, r.b.share ?? 0]));
-      assert.equal(domain, F.PROFILE_DOMAINS.find((d) => d >= max));
-      checked++;
-    }
+test('comparison and X-Ray use the same five categories, with the same items', async () => {
+  const X = await import('../dashboard/js/xray-model.js');
+  assert.deepEqual(F.FP_GROUPS.map((g) => g.label), X.ZONE_ORDER.map((k) => X.zoneByKey.get(k).label));
+  const { a } = S.examplePair(pm);
+  const xray = X.zoneProfile(a.rec, pm.cats).zones;
+  for (const g of profileOf(a.rec).groups) {
+    const z = xray.find((x) => x.key === g.key);
+    assert.deepEqual([g.rated, g.low], [z.applicable, z.poor], `${g.label}: same counts on both screens`);
   }
-  assert.ok(checked >= 10, `checked ${checked} pairs`);
 });
 
 // The inline <head> script that applies the saved Display settings before the first paint (no flash on reload).

@@ -10,6 +10,8 @@ const CLIP = 30; // changes beyond ±30 are grouped into the end bars (labelled)
 
 export function renderChanges(ctx, state) {
   const { pairs: allPairs, pm, ward } = ctx;
+  const label = document.querySelector('#change-start input[value="low"] + span');
+  if (label) label.textContent = `Started at ${pm.t25} or below`;
   const pairs = state.start === 'low' ? allPairs.filter((p) => p.a.score <= pm.t25) : allPairs;
   const split = document.getElementById('change-split');
   const box = document.getElementById('change-chart');
@@ -84,7 +86,7 @@ export function renderChanges(ctx, state) {
   const within10 = pct(pairs.filter((p) => Math.abs(p.delta) <= 10).length / s.n);
   setFinding('q4-takeaway', state.start === 'low' ? {
     value: `${signed(s.median)}`,
-    caption: `points: the typical change for buildings that started in the lowest 25% (score ${pm.t25} or below)`,
+    caption: `points: the typical change for buildings that started at ${pm.t25} or below`,
     text: `${pct(s.up / s.n)} of them improved at their next inspection. Part of this rebound is expected statistically: a building that scores unusually low once tends to score closer to typical next time, even without real repairs.`,
   } : {
     value: `${signed(s.median)}`,
@@ -97,7 +99,7 @@ export function renderChanges(ctx, state) {
     <li>Change = new score − previous score. A building inspected three times contributes two comparisons. ${fmt.n(s.n)} comparisons from ${fmt.n(s.buildings)} buildings${ward ? ' in this ward' : ''}.</li>
     <li>Only evaluations within the ${pm.P.long} are compared. Comparisons across the 2023 scoring change are left out because the two systems score differently.</li>
     <li>Changes larger than ${CLIP} points in either direction are grouped into the end bars (${fmt.n(pairs.filter((p) => Math.abs(p.delta) > CLIP).length)} comparisons).</li>
-    <li>“Started in the lowest 25%” means the earlier score was ${pm.t25} or below, the same citywide cut-off used on the map.</li>
+    <li>“Started at ${pm.t25} or below” uses the earlier score and the same citywide cut-off as the map (about the lowest quarter).</li>
   </ul>`;
 }
 

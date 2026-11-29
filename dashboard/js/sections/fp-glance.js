@@ -9,6 +9,7 @@
 // Both are drawn to the space the column has, and redrawn when it changes.
 
 import { esc, titleCase, fmt, pct, cssVar, tip, anchorEvent } from '../ui.js';
+import { stepCounts } from '../fingerprint-model.js';
 
 const STEPS = [
   { key: 'top', label: 'Top mark', color: '--fp-3' },
@@ -16,12 +17,8 @@ const STEPS = [
   { key: 'low', label: 'Low', color: '--fp-1' },
   { key: 'lowest', label: 'Lowest', color: '--fp-0' },
 ];
-const stepOf = (v, S) => (v <= S.lowMax ? (v === S.min ? 'lowest' : 'low') : v === S.max ? 'top' : 'mid');
-
 export function ratingMix(p) {
-  const n = { top: 0, mid: 0, low: 0, lowest: 0 };
-  for (const g of p.groups) for (const i of g.items) if (i.status === 'rated') n[stepOf(i.rating, p.scale)]++;
-  return n;
+  return stepCounts(p.groups.flatMap((g) => g.items), p.scale);
 }
 
 export function renderGlance(root, pa, pb, { scores, era }) {

@@ -67,10 +67,10 @@ export function renderProblems(ctx, state) {
   const xMax = d3.max(rows, (d) => d.share);
   const x = d3.scaleLinear().domain([0, Math.max(0.05, xMax)]).nice().range([x0, width - valueW]);
   const barH = Math.min(18, rowH - (narrow ? 26 : 12));   // 14 px on the two-line rows
-  const barColor = cssVar('--ink-2');
+  const barColor = cssVar('--low-10');   // these are poor ratings: red, as everywhere
   // The guided story can highlight one group of items (ctx.highlight: a Set of item columns).
   const hl = ctx.highlight;
-  const fillFor = (d) => (!hl ? barColor : hl.has(d.col) ? cssVar('--accent') : cssVar('--axis'));
+  const fillFor = (d) => (!hl ? barColor : hl.has(d.col) ? barColor : cssVar('--axis'));
 
   // light gridlines + top axis in %
   svg.append('g').attr('class', 'grid').attr('transform', `translate(0,${H - 22})`)

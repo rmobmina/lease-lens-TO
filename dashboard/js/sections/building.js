@@ -8,7 +8,7 @@
 //              the full list, and the two analysis layers that work per ward.
 // It replaces the old full-page Building Explorer; the numbers and rules are the same.
 
-import { scoreBand, staleNote } from '../model.js';
+import { scoreBand, staleNote, bandLabel } from '../model.js';
 import { buildingEvaluations, timelinePoints } from '../xray-model.js';
 import { nearby } from '../atlas/logic.js';
 import { renderTimeline } from './xray-timeline.js';
@@ -18,11 +18,7 @@ import { openBuildingDialog, sortBuildings, saveButton } from '../components/bui
 import * as Shortlist from '../shortlist.js';
 import { openQuestions } from './questions.js';
 
-const BAND = {
-  low10: { label: 'Lowest 10% in Toronto', cls: 'band-low10' },
-  low25: { label: 'Lowest 25% in Toronto', cls: 'band-low25' },
-  other: { label: 'Above the lowest 25%', cls: 'band-ok' },
-};
+const BAND_CLS = { low10: 'band-low10', low25: 'band-low25', other: 'band-ok' };
 
 const distance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
@@ -77,7 +73,7 @@ function renderBuildingCard(box, ctx, M, opts) {
   box.innerHTML = `${head}
     <div class="place-score">
       <p class="score-line"><span class="score-num">${r.score}</span><span class="score-of">/100</span></p>
-      <p class="band ${BAND[band].cls}">${BAND[band].label}</p>
+      <p class="band ${BAND_CLS[band]}">${bandLabel(band, pm)}</p>
     </div>
     <div class="place-findings">
       <p class="place-context"><b>${poor}</b> of ${rated.length} items rated poorly</p>
@@ -178,7 +174,7 @@ function renderWardCard(box, ctx, M, opts) {
   const name = M.wardName.get(ward) ?? `Ward ${+ward}`;
   const head = `<header class="place-head">
       <div><p class="place-kicker">Ward ${+ward}</p><h2 id="place-title" tabindex="-1">${esc(name)}</h2></div>
-      <button type="button" class="icon-button place-close" data-act="close" aria-label="Close ward details" title="Back to all of Toronto (Esc)">×</button>
+      <button type="button" class="icon-button place-close" data-act="close" aria-label="Close ward details" title="Close (Esc)">×</button>
     </header>`;
   if (!row) { box.innerHTML = `${head}<p class="place-note">No evaluated buildings in this ward in the ${esc(pm.P.long)}.</p>`; wire(box, opts); return; }
   const open = wardOpen === ward;
@@ -189,8 +185,8 @@ function renderWardCard(box, ctx, M, opts) {
   box.innerHTML = `${head}
     <div class="ward-stat">
       <p class="stat-num ${high ? 'is-high' : ''}">${pct(row.share)}</p>
-      <p class="stat-cap">of its ${fmt.n(row.n)} evaluated buildings are in Toronto’s lowest-scoring 10%
-        <button type="button" class="info-btn" data-info="lowest-10" aria-label="What “lowest 10%” means">i</button></p>
+      <p class="stat-cap">of its ${fmt.n(row.n)} evaluated buildings scored ${pm.t10} or below
+        <button type="button" class="info-btn" data-info="lowest-10" aria-label="What the low-score groups mean">i</button></p>
       <div class="ward-vs" role="img" aria-label="${esc(name)} ${pct(row.share)}, citywide ${pct(ch.city)}">
         <span class="ward-vs-row"><span class="ward-vs-k">This ward</span><span class="ward-vs-track"><span class="ward-vs-bar ${high ? 'is-high' : low ? 'is-low' : ''}" style="--w:${(row.share / max * 100).toFixed(1)}%"></span></span><b>${pct(row.share)}</b></span>
         <span class="ward-vs-row"><span class="ward-vs-k">Citywide</span><span class="ward-vs-track"><span class="ward-vs-bar is-city" style="--w:${(ch.city / max * 100).toFixed(1)}%"></span></span><b>${pct(ch.city)}</b></span>

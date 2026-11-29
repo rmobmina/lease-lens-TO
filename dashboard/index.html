@@ -215,10 +215,10 @@
             </fieldset>
             <p class="filter-note" id="period-note"></p>
             <fieldset class="seg seg-full seg-3" id="map-show">
-              <legend>Buildings shown <button type="button" class="info-btn" data-info="lowest-10" aria-label="What “lowest 10%” means">i</button></legend>
+              <legend>Buildings shown <button type="button" class="info-btn" data-info="lowest-10" aria-label="What the low-score groups mean">i</button></legend>
               <label><input type="radio" name="map-show" value="all" checked /><span>All</span></label>
-              <label><input type="radio" name="map-show" value="low25" /><span>Lowest 25%</span></label>
-              <label><input type="radio" name="map-show" value="low10" /><span>Lowest 10%</span></label>
+              <label><input type="radio" name="map-show" value="low25" /><span id="show-low25">Low 25%</span></label>
+              <label><input type="radio" name="map-show" value="low10" /><span id="show-low10">Low 10%</span></label>
             </fieldset>
             <label class="field">
               <span class="field-label">Ward</span>
@@ -245,7 +245,7 @@
             </section>
 
             <section class="lens-view" data-lens="wards" hidden>
-              <p class="view-intro">Share of each ward’s buildings in Toronto’s lowest-scoring 10%. Select a ward to explore it. <button type="button" class="info-btn" data-info="lowest-10" aria-label="What “lowest 10%” means">i</button></p>
+              <p class="view-intro">Share of each ward’s buildings that scored <span id="q1-score">in the lowest group</span>. Select a ward to explore it. <button type="button" class="info-btn" data-info="lowest-10" aria-label="What the low-score groups mean">i</button></p>
               <div class="finding" id="q1-takeaway"></div>
               <div class="insight-block ward-block"><div id="ward-chart" class="ward-chart"></div></div>
               <div class="pager" id="ward-pager" hidden>
@@ -261,7 +261,7 @@
               <fieldset class="seg seg-sm" id="change-start">
                 <legend class="visually-hidden">Which buildings</legend>
                 <label><input type="radio" name="change-start" value="all" checked /><span>All re-inspections</span></label>
-                <label><input type="radio" name="change-start" value="low" /><span>Started in lowest 25%</span></label>
+                <label><input type="radio" name="change-start" value="low" /><span>Started low</span></label>
               </fieldset>
               <div id="change-split" class="split"></div>
               <p class="viz-title viz-title-row">How much scores changed</p>
@@ -271,11 +271,10 @@
             </section>
 
             <section class="lens-view" data-lens="age" hidden>
-              <p class="view-intro">Latest score against year built, one dot per building. <button type="button" class="info-btn" data-info="correlation" aria-label="How to read the age chart">i</button></p>
+              <p class="view-intro">Latest score by when the building was built. <button type="button" class="info-btn" data-info="correlation" aria-label="How to read the age chart">i</button></p>
               <div id="age-legend" class="legend"></div>
               <div id="age-chart" class="chart"></div>
               <div class="finding" id="q2-takeaway"></div>
-              <div id="age-stats" class="mini-stats"></div>
               <p class="lens-method"><button type="button" class="info-link" data-info="lens-method" data-info-from="q2-method" aria-label="How to read this chart">How to read this</button></p><div id="q2-method" class="info-source" hidden></div>
             </section>
 
@@ -498,7 +497,7 @@
                   <div class="fp-panel" role="tabpanel" id="fp-panel-profile" aria-labelledby="fp-tab-profile">
                     <div class="fp-prof-grid">
                       <div class="fp-prof-main">
-                        <h2 class="fp-g-title">Share of items rated low, by area</h2>
+                        <h2 class="fp-g-title">How items were rated, by category</h2>
                         <div class="fp-fit" id="fp-profile-fit"><div class="fp-profile" id="fp-profile"></div></div>
                         <div class="fp-pager" id="fp-profile-pager" hidden></div>
                       </div>
@@ -604,7 +603,7 @@
                         <li>Since 2023, inspectors rate up to 50 items from 0 to 3 (3 is the top mark). LeaseLens calls 0 or 1 “rated low”.</li>
                         <li>N/A means an item doesn’t apply. Neither N/A nor a blank is ever counted as a pass or a problem.</li>
                         <li>The City changed its scoring system in 2023. The two rate different items on different scales, so they are never compared or connected.</li>
-                        <li>“Lowest 10%” and “lowest 25%” are citywide cut-offs on each building’s latest score in one system, ties included.</li>
+                        <li>The two low-score groups (about the lowest tenth and quarter) are citywide cut-offs on each building’s latest score in one system, ties included.</li>
                       </ul>
                     </div>
                   </details>

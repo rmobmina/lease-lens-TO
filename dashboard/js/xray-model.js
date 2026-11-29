@@ -72,6 +72,8 @@ export const XRAY_ZONES = [
   },
 ];
 export const ZONE_KEYS = XRAY_ZONES.map((z) => z.key);
+// The order categories are listed in, on every screen: the façade, the rooms top to bottom, then the records.
+export const ZONE_ORDER = ['exterior', 'shared', 'systems', 'grounds', 'records'];
 export const zoneByKey = new Map(XRAY_ZONES.map((z) => [z.key, z]));
 
 // Zone status. "Concentrated" needs BOTH conditions, because the exterior zone has only four

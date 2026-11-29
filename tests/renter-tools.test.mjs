@@ -120,3 +120,14 @@ test('every analysis view can be opened from a link (the address decoder knows e
     assert.equal(decodeExplore(`lens=${id}`).lens, id, `#/explore?lens=${id} opens it`);
   }
 });
+
+test('age boxes: every dated building is in exactly one era, and the quartiles are in order', () => {
+  const pts = M.byPeriod.cur.latest.filter((r) => r.yearBuilt != null);
+  const groups = model.ageGroups(pts);
+  assert.equal(d3.sum(groups, (g) => g.n), pts.length);
+  for (const g of groups.filter((x) => x.n)) {
+    assert.ok(g.lo <= g.q1 && g.q1 <= g.median && g.median <= g.q3 && g.q3 <= g.hi, g.key);
+    assert.ok(g.outliers.every((d) => d.score < g.lo || d.score > g.hi), g.key);
+  }
+});
+

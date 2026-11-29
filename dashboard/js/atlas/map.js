@@ -26,6 +26,7 @@ let map = null, H = {};
 let level = 'city';
 let wardsGeo = null, wardLayer = null, wardBounds = null, wardLabel = null, hoverWard = null;
 let flying = false, labelPending = false; // the ward label waits for a camera flight to land
+let hatchLayer = null;                 // stripes over wards with few buildings
 let clusterLayer = null, bldLayer = null, selLayer = null, renderer = null;
 const markers = new Map();           // rsn -> circleMarker
 let markerKey = '';                  // period|show the markers were built for
@@ -52,10 +53,13 @@ export function initMap(el, handlers) {
     maxZoom: 19, className: 'basemap',
   }).addTo(map);
 
-  for (const [name, z] of [['wards', 350], ['clusters', 450], ['buildings', 460], ['selection', 640]]) {
+  for (const [name, z] of [['wards', 350], ['hatch', 355], ['clusters', 450], ['buildings', 460], ['selection', 640]]) {
     const p = map.createPane(name);
     p.style.zIndex = z;
   }
+  // the stripes sit in their own pane above the wards and never take the pointer. (Re-stacking them within the ward
+  // pane on hover moved the hovered ward on every mouse event, so a real click never registered.)
+  map.getPane('hatch').style.pointerEvents = 'none';
   renderer = L.canvas({ pane: 'buildings', padding: 0.3 });
   bldLayer = L.layerGroup().addTo(map);
   clusterLayer = L.layerGroup().addTo(map);
@@ -67,13 +71,18 @@ export function initMap(el, handlers) {
     new ResizeObserver(([e]) => { if (e.contentRect.width > 0 && e.contentRect.height > 0) map.invalidateSize({ pan: false }); }).observe(el);
   }
   // New user intent wins: any pointer, wheel or touch input stops a programmatic flight where it is.
-  for (const ev of ['mousedown', 'touchstart', 'wheel']) el.addEventListener(ev, () => map.stop(), { passive: true, capture: true });
+  for (const ev of ['mousedown', 'touchstart', 'wheel']) el.addEventListener(ev, () => {
+    const cut = flying;
+    map.stop();
+    // a flight cut off part-way never reports its end, which leaves the vector layers projected for another zoom
+    if (cut) { map.fire('zoomend'); map.fire('moveend'); }
+  }, { passive: true, capture: true });
   map.on('zoomend', onZoom);
   map.on('moveend', () => {
     if (level === 'area') drawClusters({ incremental: true });
     H.onView?.(getView());
   });
-  map.on('zoom', () => wardLayer?.setStyle(wardStyle)); // continuous ward fade while zooming
+  map.on('zoom', styleWards); // continuous ward fade while zooming
   geoReady = fetch('data/wards/toronto-wards.json').then((r) => { if (!r.ok) throw new Error(`wards: ${r.status}`); return r.json(); })
     .then((g) => { wardsGeo = g; buildWards(); return g; })
     .catch((err) => { console.warn('Ward boundaries unavailable', err); H.onWardsFailed?.(err); });
@@ -108,7 +117,7 @@ export function update(d) {
   if (key !== markerKey) { buildMarkers(); markerKey = key; }
   else if (!prev || prev.selected !== d.selected || prev.ward !== d.ward) styleMarkers();
   if (wardLayer) {
-    wardLayer.setStyle(wardStyle);
+    styleWards();
     if (!prev || prev.ward !== d.ward || prev.ch !== d.ch) labelWard();
   }
   if (level === 'area') drawClusters({ incremental: true }); // full redraw only if era, filter or ward changed
@@ -120,7 +129,7 @@ function onZoom() {
   const next = levelFor(map.getZoom(), level);
   if (next !== level) applyLevel(next);
   else if (level === 'building') styleMarkers();
-  wardLayer?.setStyle(wardStyle);
+  styleWards();
   drawSelection();
 }
 
@@ -154,14 +163,30 @@ function wardStyle(f) {
     pane: 'wards',
     fillColor: row ? cssVar(CLASS_VAR[row.cls]) : cssVar('--ch-none'),
     fillOpacity: row ? fo : fo * 0.5,
-    color: sel || hov ? cssVar('--accent') : cssVar('--ward-line'),
+    color: sel || hov ? cssVar('--select') : cssVar('--ward-line'),
     weight: sel ? 3 : hov ? 2.5 : level === 'city' ? 1 : 0.8,
     opacity: sel || hov ? 1 : level === 'city' ? 0.9 : 0.55,
     dashArray: row?.small && !sel && !hov ? '4 3' : null,
   };
 }
 
+// Stripes in the panel's own colour, so the ward's fill still shows but reads lighter and visibly different.
+function ensureHatch() {
+  if (document.getElementById('ward-hatch')) return;
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+    <pattern id="ward-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" style="fill:var(--surface)"/></pattern></defs></svg>`);
+}
+const hatchStyle = (f) => {
+  const small = D?.ch?.byWard.get(f.properties.ward)?.small;
+  return { pane: 'hatch', stroke: false, fillColor: 'url(#ward-hatch)', fillOpacity: small ? wardStyle(f).fillOpacity : 0 };
+};
+function styleWards() {
+  wardLayer?.setStyle(wardStyle);
+  hatchLayer?.setStyle(hatchStyle);
+}
+
 function buildWards() {
+  ensureHatch();
   wardLayer = L.geoJSON(wardsGeo, {
     style: wardStyle,
     pane: 'wards',
@@ -178,6 +203,7 @@ function buildWards() {
       layer.on('click', () => { if (level !== 'city') return; tip.hide(); H.onWard?.(f.properties.ward); });
     },
   }).addTo(map);
+  hatchLayer = L.geoJSON(wardsGeo, { style: hatchStyle, pane: 'hatch', interactive: false }).addTo(map);
   wardBounds = wardLayer.getBounds();
   labelWard();
   H.onWardsReady?.();
@@ -187,7 +213,7 @@ function wardTip(p) {
   const row = D?.ch?.byWard.get(p.ward);
   if (!row) return `<div class="tt-title">${esc(p.name)}</div><div class="tt-sub">No evaluated buildings in this scoring system.</div>`;
   return `<div class="tt-title">${esc(p.name)} <span class="tt-muted">· Ward ${+p.ward}</span></div>
-    <dl><dt>Lowest 10%</dt><dd><b>${pct(row.share)}</b> (${row.low10} of ${row.n})</dd><dt>Median score</dt><dd>${row.median}</dd></dl>
+    <dl><dt>Scored ${D.ch.t10} or below</dt><dd><b>${pct(row.share)}</b> (${row.low10} of ${row.n})</dd><dt>Median score</dt><dd>${row.median}</dd></dl>
     ${row.small ? '<p class="tt-hint">Fewer than 30 evaluated buildings: a few buildings move this share a lot.</p>' : ''}
     <p class="tt-hint">Click to explore this ward</p>`;
 }
@@ -202,7 +228,7 @@ function labelWard() {
   const row = D.ch?.byWard.get(D.ward);
   wardLabel = L.tooltip({ permanent: true, direction: 'center', className: 'ward-label', pane: 'selection', interactive: false })
     .setLatLng(layer.getBounds().getCenter())
-    .setContent(`${esc(layer.feature.properties.name)}${row ? `<small>${pct(row.share)} in lowest 10%</small>` : ''}`)
+    .setContent(`${esc(layer.feature.properties.name)}${row ? `<small>${pct(row.share)} scored ${D.ch.t10} or below</small>${row.small ? `<small>Only ${row.n} buildings</small>` : ''}` : ''}`)
     .addTo(map);
 }
 
@@ -309,7 +335,7 @@ function clusterMarker(c, { ghost = false } = {}) {
     html: `<span class="cl-disc" style="--d:${d}px;--p:${share.toFixed(3)}">${small ? '' : `<b>${c.n}</b>`}</span>`,
   });
   if (ghost) return L.marker([c.lat, c.lon], { icon, pane: 'clusters', interactive: false, keyboard: false });
-  const label = `${c.n} building${c.n === 1 ? '' : 's'}${c.low10 ? `, ${c.low10} in the lowest 10%` : ''}. Select to zoom in.`;
+  const label = `${c.n} building${c.n === 1 ? '' : 's'}${c.low10 ? `, ${c.low10} scoring ${D.pm.t10} or below` : ''}. Select to zoom in.`;
   const m = L.marker([c.lat, c.lon], { icon, pane: 'clusters', keyboard: true, title: label, alt: label, riseOnHover: true });
   m.on('click', () => zoomIntoCluster(c));
   m.on('add', () => { const el = m.getElement(); el?.setAttribute('aria-label', label); el?.setAttribute('role', 'button'); });
@@ -404,7 +430,7 @@ function zoomIntoCluster(c) {
 // ---- selection: ring, footprint and one label ------------------------------------------------------------------
 // Compare mode adds its two choices: each building ringed and labelled with its letter (A, B), its address and score.
 function drawPicks() {
-  const accent = cssVar('--accent'), z = map.getZoom();
+  const accent = cssVar('--select'), z = map.getZoom();
   for (const { rec, label } of D?.picks ?? []) {
     if (rec?.lat == null) continue;
     L.circleMarker([rec.lat, rec.lon], { pane: 'selection', radius: z >= 15 ? 13 : 10, color: accent, weight: 3, fill: false, interactive: false, className: 'sel-ring pick-ring' }).addTo(selLayer);
@@ -422,7 +448,7 @@ function drawSelection() {
   drawPicks();
   const rec = D?.selected && (D.pm.latestByRsn.get(D.selected) ?? D.selectedRec);
   if (!rec || rec.lat == null) return;
-  const accent = cssVar('--accent');
+  const accent = cssVar('--select');
   const z = map.getZoom();
   if (D.footprint?.length && z >= 15) {
     for (const rings of D.footprint) {
@@ -500,7 +526,7 @@ export function setView(view, { animate = true } = {}) {
 // Restyle after a theme change (canvas and SVG colours come from CSS tokens).
 export function restyle() {
   if (!map) return;
-  wardLayer?.setStyle(wardStyle);
+  styleWards();
   styleMarkers();
   drawSelection();
 }

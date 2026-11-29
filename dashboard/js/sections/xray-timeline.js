@@ -102,7 +102,7 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
     if (cx + b.x < m.left - 4 || cx + b.x + b.width > width) d3.select(this).select('text').attr('opacity', 0);
   });
 
-  const accent = cssVar('--accent'), muted = cssVar('--muted'), surface = cssVar('--surface');
+  const accent = cssVar('--ink'), select = cssVar('--select'), muted = cssVar('--muted'), surface = cssVar('--surface');
   const colorOf = (p) => (p.era === era ? accent : muted);
   for (const s of timelineSegments(points)) {
     svg.append('path').datum(s.points).attr('fill', 'none').attr('stroke', colorOf(s.points[0])).attr('stroke-width', s.points[0].era === era ? 2 : 1.25)
@@ -123,10 +123,10 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
   let ring = null;
   if (onSelect) {
     const at = points.find(isSel);
-    ring = svg.append('circle').attr('class', 'xr-tl-ring').attr('r', 11).attr('fill', 'none').attr('stroke', accent).attr('stroke-width', 2)
+    ring = svg.append('circle').attr('class', 'xr-tl-ring').attr('r', 11).attr('fill', 'none').attr('stroke', select).attr('stroke-width', 2)
       .attr('pointer-events', 'none').attr('opacity', at ? 1 : 0)
       .attr('cx', at ? x(at.rec.time) : 0).attr('cy', at ? y(at.rec.score) : 0);
-  } else g.filter((p) => p.rec === shown).append('circle').attr('r', 10).attr('fill', 'none').attr('stroke', accent).attr('stroke-width', 2);
+  } else g.filter((p) => p.rec === shown).append('circle').attr('r', 10).attr('fill', 'none').attr('stroke', select).attr('stroke-width', 2);
   g.append('circle').attr('r', (p) => (p === latestInEra ? 6.5 : 5))
     .attr('fill', (p) => (p.era === era ? accent : surface)).attr('stroke', (p) => (p.era === era ? surface : muted)).attr('stroke-width', 2);
   // the score above each marker (the latest in bold), the same-system change below it

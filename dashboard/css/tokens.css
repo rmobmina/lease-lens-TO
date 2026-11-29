@@ -7,8 +7,13 @@
      --brand-blue  #1E5BD8   royal blue: interaction, links, selection, the drawing's highlights (5.2:1 on white)
      --brand-grey  #F2F5FA   cool grey: the drafting-paper ground behind panels and charts
      --maple       #C8102E   restrained maple red: inspection concerns only (5.6:1 on white)
-   Rules: blue = interaction, navigation, selection; red = low scores, declines and warnings, the same meaning in
-   maps, charts, legends and the X-Ray; greys = context. Charts never rely on red vs blue alone (position, size,
+   Colour roles (one meaning each, everywhere):
+     red          low scores, low ratings, declines, warnings
+     blue         better than that (fewer low scorers than the city, improved); also links and buttons
+     --select     what the reader has selected: ink in light, gold in dark. Never used for data.
+     grey / ink   about average, context, medians
+   
+Charts never rely on red vs blue alone (position, size,
    glyphs or labels also differ). */
 
 :root {
@@ -44,6 +49,8 @@
   --accent-soft: #E7EEFC;
   --accent-strong: var(--brand-navy);   /* primary actions: navy, royal blue on hover */
   --focus: var(--civic-blue);
+  --select: var(--ink);                  /* the selected ward, building, row or category */
+  --select-ink: var(--surface);
   --warn: var(--civic-red-ink);
 
   /* ---- charts (one semantic palette) --------------------------------------- */
@@ -63,11 +70,11 @@
   /* item ratings 3 → 0: one red ramp, light → dark, so order reads without hue */
   --fp-3: #E1E6EE; --fp-2: #F4B8B1; --fp-1: #D9473F; --fp-0: #8E1B22; --fp-on-low: #FFFFFF;
 
-  /* Compare buildings: the brand's two blues tell the buildings apart (A navy, B royal blue); red stays for low
+  /* Compare buildings: ink and grey tell the buildings apart (A dark, B mid); red stays for low
      ratings only, so the bars of low-rated items are red on both sides and A / B is carried by position and label */
-  --cmp-a: var(--brand-navy); --cmp-b: var(--brand-blue);
-  --cmp-a-ink: var(--brand-navy); --cmp-b-ink: var(--brand-blue);
-  --cmp-a-soft: #E9EDF5; --cmp-b-soft: var(--accent-soft); --cmp-on: #FFFFFF;
+  --cmp-a: #101A2E; --cmp-b: #6B7487;
+  --cmp-a-ink: #101A2E; --cmp-b-ink: #515B70;
+  --cmp-a-soft: #E9EDF5; --cmp-b-soft: #EFF1F5; --cmp-on: #FFFFFF;
 
   /* Building X-Ray: category status (neutral / light red / red / grey + hatch) and model materials */
   --xr-ok: #D9D9D9; --xr-some: #F09A92; --xr-high: var(--civic-red-ink); --xr-none: #B3B7BD;
@@ -199,9 +206,9 @@
     --home-ink: var(--ink); --home-sub: var(--muted); --home-rule: var(--line); --home-contour: #8FB1FF; --home-contour-strength: 0.1;
     --bg: #071330; --surface: #0C1B3D; --surface-2: #11244D; --surface-muted: var(--surface-2); --ink: #EEF2FA; --ink-2: #C3CDE0; --muted: #94A2BC;
     --line: rgba(176, 200, 255, 0.16); --grid: #1A2D58; --axis: rgba(176, 200, 255, 0.30);
-    --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A;
+    --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
     --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
-    --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #8FB1FF; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #8FB1FF; --cmp-a-soft: #16264A; --cmp-b-soft: #17306A; --cmp-on: #071330;
+    --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
     --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
     --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
     --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;
@@ -225,9 +232,9 @@
   --home-ink: var(--ink); --home-sub: var(--muted); --home-rule: var(--line); --home-contour: #8FB1FF; --home-contour-strength: 0.1;
   --bg: #071330; --surface: #0C1B3D; --surface-2: #11244D; --surface-muted: var(--surface-2); --ink: #EEF2FA; --ink-2: #C3CDE0; --muted: #94A2BC;
   --line: rgba(176, 200, 255, 0.16); --grid: #1A2D58; --axis: rgba(176, 200, 255, 0.30);
-  --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A;
+  --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
   --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
-  --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #8FB1FF; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #8FB1FF; --cmp-a-soft: #16264A; --cmp-b-soft: #17306A; --cmp-on: #071330;
+  --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
   --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
   --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
   --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;

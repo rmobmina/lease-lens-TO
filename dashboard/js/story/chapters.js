@@ -73,7 +73,7 @@ export const CHAPTERS = [
       const notice = 'Notice the colours: red wards have more than their share of low scores, blue wards fewer.';
       if (!w) return ['Yes. Low scores are not spread evenly across the city’s wards.', notice];
       return [
-        `Yes. In ${esc(w.name)}, ${w.low10} of ${w.n} evaluated buildings (${pct(w.share)}) are in the city’s lowest-scoring 10%, with a score of ${D.ward.t10} or below. That’s ${times(w.share, D.ward.city)} the citywide ${pct(D.ward.city)}.`,
+        `Yes. In ${esc(w.name)}, ${w.low10} of ${w.n} evaluated buildings (${pct(w.share)}) scored ${D.ward.t10} or below. That’s ${times(w.share, D.ward.city)} the citywide ${pct(D.ward.city)}.`,
         notice,
         'Next, look inside one building.',
       ];
@@ -110,7 +110,7 @@ export const CHAPTERS = [
       const oneSided = !a.lows.length !== !b.lows.length;
       return [
         `Yes. ${addr(a.rec)} and ${addr(b.rec)}${where} both scored ${D.pair.score}.`,
-        `Notice the red bars${oneSided ? `: they appear for ${a.lows.length ? 'the first' : 'the second'} building only` : ''}. Inspectors rated ${n(a)} low at the first and ${n(b)} at the second.`,
+        `Notice the strong red, an item rated 0 or 1${oneSided ? `: it appears for ${a.lows.length ? 'the first' : 'the second'} building only` : ''}. Inspectors rated ${n(a)} low at the first and ${n(b)} at the second. The muted red shows items rated 2, just below the top mark.`,
         'The score can’t tell these two apart, but the inspection can.',
       ];
     },

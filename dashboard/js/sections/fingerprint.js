@@ -375,6 +375,9 @@ function observation(pa, pb) {
   const name = (p) => `<b>${esc(titleCase(p.rec.address))}</b>`;
   const lows = (p) => (p.low.length ? `${p.low.length} of ${p.rated}` : `none of ${p.rated}`);
   const score = pa.rec.score;
+  // With equal scores and nothing rated low on one side, say where that building's missing points went.
+  const lost = score < 100 && o.kind !== 'systems' && o.kind !== 'scores'
+    ? [pa, pb].filter((p) => p.era === 'cur' && !p.low.length && p.belowTop).map((p) => ` ${name(p)} had nothing rated 0 or 1: it lost its points on ${p.belowTop} item${p.belowTop === 1 ? '' : 's'} rated 2, one below the top mark.`).join('') : '';
   if (o.kind === 'systems') return `${name(pa)} was scored under the ${sysName(pa.rec)} system and ${name(pb)} under the ${sysName(pb.rec)} system. The two rated different items on different scales, so their scores and ratings can’t be compared directly; each building’s items are listed side by side.`;
   if (o.kind === 'scores') {
     const hi = P[o.hi], lo = P[o.hi === 'a' ? 'b' : 'a'];
@@ -383,7 +386,7 @@ function observation(pa, pb) {
   if (o.kind === 'same-score-lows') {
     const g = o.area;
     const where = g ? ` The biggest gap is in ${esc(g.label.toLowerCase())}: ${g.a.low} of ${g.a.rated} against ${g.b.low} of ${g.b.rated}.` : '';
-    return `Both scored ${score}, but ${name(pa)} had ${lows(pa)} items rated low and ${name(pb)} had ${lows(pb)}.${where}`;
+    return `Both scored ${score}, but ${name(pa)} had ${lows(pa)} items rated low and ${name(pb)} had ${lows(pb)}.${where}${lost}`;
   }
   if (o.kind === 'same-score-items') return `Both scored ${score} and had ${pa.low.length} item${pa.low.length === 1 ? '' : 's'} rated low, but ${o.sharedLow ? `only ${o.sharedLow} of them on the same item` : 'never on the same item'}.`;
   return o.diffRows ? `Both scored ${score}, with the same number of items rated low; inspectors rated ${o.diffRows} item${o.diffRows === 1 ? '' : 's'} differently.` : '';
@@ -622,7 +625,7 @@ function renderLegend(pa, pb) {
 function renderTable(pa, pb) {
   if (!pa || !pb) { $('fp-table-head').innerHTML = ''; $('fp-table-body').innerHTML = '<tr><td>Choose two buildings to compare.</td></tr>'; return; }
   const txt = (c, S) => (c.status === 'rated' ? `${c.rating} of ${S.max}${c.low ? ' (low)' : ''}` : { na: 'N/A', blank: 'No rating recorded', absent: 'Not in this scoring system' }[c.status]);
-  $('fp-table-head').innerHTML = `<tr><th scope="col">Item</th><th scope="col">Area</th><th scope="col">${esc(titleCase(pa.rec.address))}</th><th scope="col">${esc(titleCase(pb.rec.address))}</th><th scope="col">Toronto, rated 0–1</th></tr>`;
+  $('fp-table-head').innerHTML = `<tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">${esc(titleCase(pa.rec.address))}</th><th scope="col">${esc(titleCase(pb.rec.address))}</th><th scope="col">Toronto, rated 0–1</th></tr>`;
   $('fp-table-body').innerHTML = pairRows(pa, pb).flatMap((g) => g.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(g.label)}</td><td>${txt(r.a, pa.scale)}</td><td>${txt(r.b, pb.scale)}</td><td>${r.stat.rated ? pct(r.stat.lowShare, 1) : '–'}</td></tr>`)).join('');
 }
 
@@ -634,9 +637,9 @@ function renderMethod(pm, layout) {
     <li><b>Ratings.</b> Inspectors rate up to ${nItems} items from 0 to 3. The data doesn't publish a word for each value, so we show the number. 3 is the top mark: the overall score rises with the average item rating. We call 0 or 1 a <b>low rating</b>. A 0 is a real rating, never a missing one. We never call an item “failed”.</li>
     <li><b>Missing is not a problem.</b> N/A means the item doesn't apply (no pool, no elevator); “No rating recorded” means the cell is empty. Neither is counted, in the shares or their denominators. The City's own “areas evaluated” count matches the number of items that are not N/A.</li>
     <li><b>Matching items.</b> Items are matched by the City's item name, so each item keeps one row. “Rated differently” needs a real rating on both sides from the same scoring system.</li>
-    <li><b>Two scoring systems.</b> The 2017–2023 system rated 20 different items from 1 to 5 (1 or 2 counts as low). Only one item name (graffiti) appears in both, on different scales. A building evaluated only then can be set beside a current one: its items are listed in the same five areas, marked “Not in this scoring system” on the other side, and no score or rating is compared across the two.</li>
-    <li><b>Percentages.</b> Share of an area = items rated low ÷ items rated in that area. Toronto shares = buildings with that rating ÷ buildings where the item was rated. “Uncommon” means fewer than ${pct(UNCOMMON_SHARE)} of rated buildings got a 0 or 1 on that item.</li>
-    <li><b>Areas.</b> The five areas are our grouping of the City's item names, chosen so a renter can picture where each item is. Within each area, items are ordered from most to least often low-rated across Toronto.</li>
+    <li><b>Two scoring systems.</b> The 2017–2023 system rated 20 different items from 1 to 5 (1 or 2 counts as low). Only one item name (graffiti) appears in both, on different scales. A building evaluated only then can be set beside a current one: its items are listed in the same five categories, marked “Not in this scoring system” on the other side, and no score or rating is compared across the two.</li>
+    <li><b>Bars.</b> Each category bar is its rated items split by mark. Toronto shares = buildings with that rating ÷ buildings where the item was rated. “Uncommon” means fewer than ${pct(UNCOMMON_SHARE)} of rated buildings got a 0 or 1 on that item.</li>
+    <li><b>Categories.</b> The five categories are the ones used in the Building X-Ray: our grouping of the City's item names. Within each category, items are ordered from most to least often low-rated across Toronto.</li>
     <li><b>Example pairs.</b> For a chosen score, we pair the building with the most low ratings with one at the same score that has the fewest. From a building's inspection, the second building is the one with exactly the same score whose ratings differ most.</li>
     <li><b>Limits.</b> Ratings describe common areas on inspection day, not individual units, rents or how the landlord responds.</li>
   </ul>`;

@@ -19,12 +19,12 @@ export const INFO = {
     more: { href: '#/about', label: 'About the data' },
   },
   'lowest-10': {
-    title: 'Lowest 10% and 25%',
-    body: '<p>Cut-offs are citywide and use each building’s latest score in the selected scoring system. Buildings tied at the cut-off are included, so the actual share can be a little above 10% or 25%.</p><p>A low score is a reason to look closer, not a verdict on the building.</p>',
+    title: 'The low-score groups',
+    body: '<p>Two citywide cut-offs on each building’s latest score in the selected scoring system: about the lowest tenth of buildings, and about the lowest quarter. Each group is named by its actual scores (for example, 81 or below). Buildings tied at a cut-off are included, so a group can hold a little more than a tenth or a quarter.</p><p>A low score is a reason to look closer, not a verdict on the building.</p>',
   },
   correlation: {
     title: 'Reading the age chart',
-    body: '<p>Each dot is one building. The correlation (r) runs from −1 to 1; values near 0 mean year built tells you little about the score.</p><p>Buildings without a recorded year built are left out of this chart only.</p>',
+    body: '<p>One box per building era: it spans the middle half of that era’s scores, and the heavy line is the median. Overlapping boxes mean year built says little about any one building.</p><p>Buildings without a recorded year built are left out of this chart only.</p>',
   },
   problem: {
     title: 'What counts as a problem?',
@@ -70,16 +70,16 @@ export const INFO = {
   },
   'map-wards': {
     title: 'Reading the ward map',
-    body: '<p>Each ward is shaded by the share of its evaluated buildings whose latest score is in Toronto’s lowest 10%. Red wards are above the citywide share, blue wards below it, grey about the same.</p><p>A dashed outline marks wards with fewer than 30 evaluated buildings, where a few buildings move the share a lot. Ward boundaries are the City’s 25-ward model.</p><p>“Lowest 10%” is a citywide cut-off on each building’s latest score in the scoring system chosen under Filters. The two systems are never mixed.</p>',
+    body: '<p>Each ward is shaded by the share of its evaluated buildings whose latest score is in the city’s lowest group (the legend gives the score). Red wards are above the citywide share, blue wards below it, grey about the same.</p><p>Stripes and a dashed outline mark wards with fewer than 30 evaluated buildings, where a few buildings move the share a lot. Ward boundaries are the City’s 25-ward model.</p><p>The cut-off is citywide, set from each building’s latest score in the scoring system chosen under Filters. The two systems are never mixed.</p>',
     more: { href: '#/about', label: 'About the data' },
   },
   'map-areas': {
     title: 'Reading the groups',
-    body: '<p>Between the city and street scales, nearby buildings are grouped so that groups never crowd each other on screen. Each group splits into smaller ones as you zoom in, and they merge back as you zoom out. The number and the circle’s size show how many buildings a group holds; the red part of its ring shows the share of them in the lowest 10%, the blue part the rest.</p><p>Select a group, or keep zooming, to separate it into buildings.</p>',
+    body: '<p>Between the city and street scales, nearby buildings are grouped so that groups never crowd each other on screen. Each group splits into smaller ones as you zoom in, and they merge back as you zoom out. The number and the circle’s size show how many buildings a group holds; the red part of its ring shows the share of them in the lowest-scoring group, the grey part the rest.</p><p>Select a group, or keep zooming, to separate it into buildings.</p>',
   },
   'map-buildings': {
     title: 'Reading the building marks',
-    body: '<p>One mark per building, at the address point in the RentSafeTO record, coloured by its latest score in the chosen scoring system. Larger, darker red marks are the lowest 10%; light red the next 15%; grey the rest.</p><p>A selected building’s outline comes from the City’s 3D Massing data where its address matched one footprint reliably.</p>',
+    body: '<p>One mark per building, at the address point in the RentSafeTO record, coloured by its latest score in the chosen scoring system. Larger, darker red marks are the lowest-scoring group (about a tenth); light red the next group (about the next 15%); grey the rest.</p><p>A selected building’s outline comes from the City’s 3D Massing data where its address matched one footprint reliably.</p>',
   },
   layers: {
     title: 'Map filters and analysis',

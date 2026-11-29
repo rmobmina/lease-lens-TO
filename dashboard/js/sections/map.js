@@ -4,7 +4,7 @@
 // The map itself is ../atlas/map.js.
 
 import { wardLowShares } from '../model.js';
-import { SMALL_WARD } from '../atlas/logic.js';
+import { SMALL_WARD, CLASS_LABELS, wardChoropleth } from '../atlas/logic.js';
 import { pct, fmt, esc, setFinding } from '../ui.js';
 import { snapshot, play } from '../chart-motion.js';
 
@@ -17,6 +17,7 @@ export function renderWards(ctx, settled = false) {
   const { pm, ward } = ctx;
   lastCtx = ctx;
   const all = wardLowShares(pm.latest, pm);
+  const { classOf } = wardChoropleth(pm);   // the same classes as the map, so bar and ward share a colour
   const el0 = document.getElementById('ward-chart');
   const pager = document.getElementById('ward-pager');
   pager.hidden = false;                       // measured with the pager in place, hidden again if one page holds all
@@ -41,17 +42,19 @@ export function renderWards(ctx, settled = false) {
   const el = el0;
   const before = snapshot(el);
   el.innerHTML = rows.map((d) => `
-    <button type="button" class="ward-row ${d.ward === ward ? 'active' : ''}" data-ward="${d.ward}" data-k="${d.ward}" aria-pressed="${d.ward === ward}"
-      aria-label="Ward ${+d.ward} ${esc(d.name)}: ${d.low10} of ${d.n} buildings (${pct(d.share)}) in the lowest 10%"
+    <button type="button" class="ward-row ${d.ward === ward ? 'active' : ''} ${d.n < SMALL_WARD ? 'is-small' : ''}" data-ward="${d.ward}" data-k="${d.ward}" aria-pressed="${d.ward === ward}"
+      aria-label="Ward ${+d.ward} ${esc(d.name)}: ${d.low10} of ${d.n} buildings (${pct(d.share)}) scored ${pm.t10} or below, ${CLASS_LABELS[classOf(d.share)].toLowerCase()}${d.n < SMALL_WARD ? '. Few buildings, so this share is uncertain' : ''}"
       title="${d.low10} of ${d.n} buildings · median score ${d.median}">
-      <span class="name">${esc(d.name)}</span>
-      <span class="track" aria-hidden="true"><span class="fill" data-bar style="width:${(d.share / max) * 100}%"></span><span class="city" style="left:${(city / max) * 100}%"></span></span>
+      <span class="name">${esc(d.name)}${d.n < SMALL_WARD ? ` <span class="ward-n">n=${d.n}</span>` : ''}</span>
+      <span class="track" aria-hidden="true"><span class="fill c${classOf(d.share)}" data-bar style="width:${(d.share / max) * 100}%"></span><span class="city" style="left:${(city / max) * 100}%"></span></span>
       <span class="val">${pct(d.share)}</span>
     </button>`).join('');
   play(before, el); // switching scoring system reorders the wards: rows slide to their new rank
   let foot = el.parentElement.querySelector('.ward-foot');
   if (!foot) { foot = document.createElement('div'); foot.className = 'ward-foot'; el.parentElement.appendChild(foot); }
-  foot.innerHTML = `<span class="city-key" aria-hidden="true"></span> Citywide: ${pct(city)} of buildings are in the lowest 10%`;
+  foot.innerHTML = `<span class="city-key" aria-hidden="true"></span> Citywide: ${pct(city)} of buildings scored ${pm.t10} or below${all.some((d) => d.n < SMALL_WARD) ? `<br><span class="small-key" aria-hidden="true"></span> Striped: fewer than ${SMALL_WARD} buildings, so read with care` : ''}`;
+  const intro = document.getElementById('q1-score');
+  if (intro) intro.textContent = `${pm.t10} or below`;
   el.querySelectorAll('.ward-row').forEach((b) => b.addEventListener('click', () => ctx.setWard(b.dataset.ward === ward ? '' : b.dataset.ward)));
 
   // Key finding
@@ -60,8 +63,8 @@ export function renderWards(ctx, settled = false) {
     const d = all.find((x) => x.ward === ward);
     setFinding('q1-takeaway', d && {
       value: pct(d.share),
-      caption: `of buildings in ${esc(d.name)} are in Toronto's lowest-scoring 10%`,
-      text: `That's ${d.low10} of ${d.n} buildings, compared with ${pct(city)} citywide. This ward ranks ${all.indexOf(d) + 1} of ${all.length}.`,
+      caption: `of buildings in ${esc(d.name)} scored ${pm.t10} or below`,
+      text: `That's ${d.low10} of ${d.n} buildings, compared with ${pct(city)} citywide.${d.n < SMALL_WARD ? ' With so few buildings, a few of them move this share a lot.' : ''} This ward ranks ${all.indexOf(d) + 1} of ${all.length}.`,
     });
   } else {
     // The headline only uses wards with enough buildings for the share to be stable (the map marks the rest).
@@ -80,7 +83,7 @@ export function renderWards(ctx, settled = false) {
   const derived = pm.latest.filter((r) => r.coordSource === 'derived-from-XY').length;
   document.getElementById('q1-method').innerHTML = `<ul>
     <li>Each building counts once, using its most recent evaluation in the ${pm.P.long}.</li>
-    <li>“Lowest 10%” and “lowest 25%” are citywide cut-offs on those latest scores (${pm.t10} and ${pm.t25}). Buildings tied at a cut-off are included, so the groups hold ${share((r) => r.score <= pm.t10)} and ${share((r) => r.score <= pm.t25)} of buildings.</li>
+    <li>The cut-offs are citywide: ${pm.t10} or below (about the lowest tenth) and ${pm.t25} or below (about the lowest quarter) of those latest scores. Buildings tied at a cut-off are included, so the groups hold ${share((r) => r.score <= pm.t10)} and ${share((r) => r.score <= pm.t25)} of buildings.</li>
     <li>Wards are assigned by the City in the RentSafeTO records (25-ward model). The vertical tick marks the citywide share. Wards with fewer than ${SMALL_WARD} evaluated buildings are listed, but left out of the key finding, because a few buildings move their share a lot.</li>
     <li>${fmt.n(noCoord)} building${noCoord === 1 ? ' has' : 's have'} no coordinates and can't be mapped, but still count in its ward. ${fmt.n(derived)} position${derived === 1 ? ' was' : 's were'} estimated from the dataset's X/Y grid columns because latitude/longitude were blank.</li>
   </ul>`;

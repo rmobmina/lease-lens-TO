@@ -14,51 +14,22 @@
 // (the same rule the rest of the dashboard uses). Earlier inspections are not averaged in.
 
 import { PERIODS } from './model.js';
+import { ZONE_ORDER, zoneByKey } from './xray-model.js';
 
 export const SCALE_MAX = 3;
 export const LOW_MAX = 1;          // "low mark" = rated 0 or 1, the two lowest marks
 export const UNCOMMON_SHARE = 0.05; // a low mark is "uncommon" if < 5% of rated buildings get one on that item
 
-// Five groups a renter can picture. The grouping is ours, based on the item names,
-// and every one of the 50 columns is assigned exactly once (checked in itemStats).
-export const FP_GROUPS = [
-  {
-    key: 'outside', short: 'Outside', label: 'Outside the building',
-    note: 'Grounds, walls, windows, doors, walkways and parking',
-    items: ['EXTERIOR GROUNDS', 'FENCING', 'RETAINING WALLS', 'CATCH BASINS / STORM DRAINAGE', 'BUILDING EXTERIOR', 'WINDOWS',
-      'EXTERIOR WALKWAYS', 'EXTERIOR DOORS', 'PARKING AREAS', 'ABANDONED EQUIP./DERELICT VEH.', 'ACCESSORY BUILDINGS', 'CLOTHING DROP BOXES'],
-  },
-  {
-    key: 'shared', short: 'Shared spaces', label: 'Shared indoor spaces',
-    note: 'Lobby, hallways, stairwells, laundry, amenities, cleanliness and pests',
-    items: ['LOBBY - WALLS AND CEILING', 'LOBBY FLOORS', 'MAIL RECEPTACLES', 'LAUNDRY ROOM', 'POOLS', 'OTHER AMENITIES',
-      'INT. HALLWAY - WALLS / CEILING', 'INTERIOR HALLWAY FLOORS', 'STAIRWELL - WALLS AND CEILING', 'STAIRWELL - LANDING AND STEPS',
-      'GRAFFITI', 'BUILDING CLEANLINESS', 'COMMON AREA PESTS'],
-  },
-  {
-    key: 'waste', short: 'Garbage', label: 'Garbage and storage',
-    note: 'Garbage rooms, chutes, bin areas and storage lockers',
-    items: ['EXT. RECEPTACLE STORAGE AREA', 'INT. RECEPTACLE STORAGE AREA', 'GARBAGE/COMPACTOR ROOM', 'CHUTE ROOMS - MAINTENANCE', 'STORAGE AREAS/LOCKERS MAINT.'],
-  },
-  {
-    key: 'systems', short: 'Systems', label: 'Building systems and safety',
-    note: 'Elevators, lighting, ventilation, electrical, intercom, guards and handrails',
-    items: ['ELEVATOR MAINTENANCE', 'ELEVATOR COSMETICS', 'INT. LOBBY / HALLWAY LIGHTING', 'STAIRWELL LIGHTING', 'COMMON AREA VENTILATION',
-      'ELECTRICAL SERVICES / OUTLETS', 'INTERCOM', 'BALCONY GUARDS', 'INT. HANDRAIL / GUARD - SAFETY', 'INT. HANDRAIL / GUARD - MAINT.'],
-  },
-  {
-    key: 'records', short: 'Records', label: 'Records, plans and postings',
-    note: 'Paperwork the landlord must keep, and notices tenants should be able to see',
-    items: ['TENANT NOTIFICATION BOARD', 'EMERGENCY CONTACT SIGN', 'NUMBERING OF PROPERTY', 'PEST CONTROL LOG', 'MAINTENANCE LOG', 'CLEANING LOG',
-      'TENANT SERVICE REQUEST LOG', 'VITAL SERVICE PLAN', 'ELECTRICAL SAFETY PLAN', 'STATE OF GOOD REPAIR PLAN'],
-  },
-];
+// The five inspection categories are the Building X-Ray's (xray-model.js): same names, same items and same order
+// on every screen, so what a reader sees in one view can be found in the other.
+const ZONES = ZONE_ORDER.map((k) => zoneByKey.get(k));
+export const FP_GROUPS = ZONES.map((z) => ({ key: z.key, short: z.short, label: z.label, note: z.note, items: [...z.items.cur] }));
 
 // Per item: how every building's latest evaluation rated it.
 // Denominator for every share = buildings where the item was rated (N/A and blank excluded).
 export function itemStats(latest, cats, labelFn) {
   const known = new Set(FP_GROUPS.flatMap((g) => g.items));
-  const groups = FP_GROUPS.map((g) => ({ ...g, items: g.items.filter((c) => cats.includes(c)) }));
+  const groups = FP_GROUPS.map((g) => ({ ...g, items: g.items.filter((c) => cats.includes(c)) }));   // a copy: sorted below
   const unassigned = cats.filter((c) => !known.has(c));
   if (unassigned.length) {
     // A future file with new columns still renders; the extra items are shown, not dropped.
@@ -123,16 +94,10 @@ export const SCALES = {
   pre: { era: 'pre', min: 1, max: 5, lowMax: PERIODS.pre.poorMax, system: '2017 – 2023', range: '1–5' },
 };
 
-// Where the 2017 – 2023 system's 20 items sit among the five areas. This places each item in an area so a pair
-// from the two systems can be read area by area; it is NOT an item-for-item match. The two systems share only one
-// item identifier (GRAFFITI), and rate it on different scales, so no rating is ever compared across them.
-export const FP_PRE_PLACE = {
-  outside: ['EXTERIOR_GROUNDS', 'EXTERIOR_WALKWAYS', 'PARKING_AREA', 'EXTERIOR_CLADDING', 'ENTRANCE_DOORS_WINDOWS', 'WATER_PEN_EXT_BLDG_ELEMENTS'],
-  shared: ['ENTRANCE_LOBBY', 'INTERIOR_WALL_CEILING_FLOOR', 'STAIRWELLS', 'LAUNDRY_ROOMS', 'OTHER_FACILITIES', 'GRAFFITI'],
-  waste: ['GARBAGE_BIN_STORAGE_AREA', 'GARBAGE_CHUTE_ROOMS', 'STORAGE_AREAS_LOCKERS'],
-  systems: ['ELEVATORS', 'INTERIOR_LIGHTING_LEVELS', 'SECURITY', 'BALCONY_GUARDS', 'INTERNAL_GUARDS_HANDRAILS'],
-  records: [],   // the 2017 – 2023 system had no record or plan items
-};
+// Where the 2017 – 2023 system's 20 items sit among the five categories (again the X-Ray's placement). This lets a
+// pair from the two systems be read category by category; it is NOT an item-for-item match. The two systems share
+// only one item identifier (GRAFFITI), and rate it on different scales, so no rating is ever compared across them.
+export const FP_PRE_PLACE = Object.fromEntries(ZONES.map((z) => [z.key, z.items.pre]));
 
 // A building evaluated only under the 2017 – 2023 system, laid out on the same five areas (its own items, in the
 // order above). Same shape as buildingProfile, so every view draws both the same way.
@@ -204,22 +169,30 @@ export function pairObservation(pa, pb) {
   return { kind: 'same', diffRows: rows.filter((r) => r.diff).length };
 }
 
-// The paired profile (sections/fp-profile.js): one row per area for two buildings, on one shared scale.
-//   share   = items rated low ÷ items rated in that area (null if the area wasn't rated: never 0)
-//   domain  = one end of scale for both sides, picked so its midpoint is a round number too
-//   strong  = the (at most two) areas where the buildings differ most. An area is emphasised only if the
+// Which of the four rating steps a mark is on its own system's scale, worst first:
+//   lowest · low (the two "low" marks) · mid (below the top mark) · top
+export const RATING_STEPS = ['lowest', 'low', 'mid', 'top'];
+export const ratingStep = (v, S) => (v <= S.lowMax ? (v === S.min ? 'lowest' : 'low') : v === S.max ? 'top' : 'mid');
+export function stepCounts(items, S) {
+  const n = { lowest: 0, low: 0, mid: 0, top: 0 };
+  for (const i of items) if (i.status === 'rated') n[ratingStep(i.rating, S)]++;
+  return n;
+}
+
+// The paired profile (sections/fp-profile.js): one row per category for two buildings, showing the FULL spread of
+// ratings (not only the low ones), so a building with nothing rated low still shows where its points went.
+//   mix     = how many rated items are on each step
+//   share   = items rated low ÷ items rated in that category (null if it wasn't rated: never 0)
+//   strong  = the (at most two) categories where the buildings differ most. One is emphasised only if the
 //             low-rated counts differ, so equal rows are never made to look different.
-export const PROFILE_DOMAINS = [0.2, 0.4, 0.5, 0.6, 0.8, 1];
 export function pairedProfile(pa, pb) {
-  const side = (g) => ({ low: g.low, rated: g.rated, share: g.rated ? g.low / g.rated : null, items: g.items });
-  const rows = pa.groups.map((ga, i) => ({ key: ga.key, label: ga.label, a: side(ga), b: side(pb.groups[i]) }));
-  const max = Math.max(0, ...rows.flatMap((r) => [r.a.share ?? 0, r.b.share ?? 0]));
-  const domain = PROFILE_DOMAINS.find((d) => d >= max) ?? 1;
+  const side = (g, S) => ({ low: g.low, rated: g.rated, share: g.rated ? g.low / g.rated : null, mix: stepCounts(g.items, S), items: g.items });
+  const rows = pa.groups.map((ga, i) => ({ key: ga.key, label: ga.label, a: side(ga, pa.scale), b: side(pb.groups[i], pb.scale) }));
   const gap = (r) => Math.abs((r.a.share ?? 0) - (r.b.share ?? 0));
   const ranked = rows.filter((r) => r.a.low !== r.b.low && gap(r) > 0).sort((x, y) => gap(y) - gap(x) || x.key.localeCompare(y.key));
   const strong = new Set(ranked.slice(0, 2).map((r) => r.key));
   for (const r of rows) r.strong = strong.has(r.key);
-  return { rows, domain };
+  return { rows };
 }
 
 // How different two profiles are: sum of rating gaps on items both buildings had rated,

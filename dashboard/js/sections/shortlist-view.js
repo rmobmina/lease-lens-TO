@@ -9,12 +9,10 @@
 //   Weakest       the categories with the most items rated poorly (xray-model.js zoneProfile)
 //   Building      year built, storeys, units, ward
 
-import { scoreBand, inspectionAge, ageText, STALE_YEARS } from '../model.js';
+import { scoreBand, bandLabel, inspectionAge, ageText, STALE_YEARS } from '../model.js';
 import { zoneProfile } from '../xray-model.js';
 import { esc, fmt, titleCase, formatDate, signed } from '../ui.js';
 import * as Shortlist from '../shortlist.js';
-
-const BAND_LABEL = { low10: 'Lowest 10% in Toronto', low25: 'Lowest 25% in Toronto', other: 'Above the lowest 25%' };
 
 // Everything one column shows, as data (tested in tests/renter-tools.test.mjs).
 export function shortlistColumn(rsn, M, era) {
@@ -30,7 +28,7 @@ export function shortlistColumn(rsn, M, era) {
     .map((z) => ({ label: z.label, poor: z.poor, rated: z.applicable }));
   return {
     rsn, address: titleCase(r.address), ward: r.wardName, wardNo: +r.ward,
-    score: r.score, band: scoreBand(r.score, pm),
+    score: r.score, band: scoreBand(r.score, pm), bandText: bandLabel(scoreBand(r.score, pm), pm),
     change: prev ? r.score - prev.score : null, prevDate: prev?.date ?? null,
     date: r.date, age: inspectionAge(r, M),
     poor, rated: rated.length, weakest,
@@ -64,7 +62,7 @@ export function openShortlist(opts) {
               ${c.ward ? `<span class="sl-ward">${c.wardNo ? `Ward ${c.wardNo} · ` : ''}${esc(c.ward)}</span>` : ''}
             </th>`).join('')}</tr></thead>
           <tbody>
-            ${row('Score', (c) => `<span class="sl-score">${c.score}</span><span class="sl-of">/100</span>${c.score === best && cols.filter((x) => !x.missing).length > 1 ? ' <span class="sl-best">highest here</span>' : ''}<span class="sl-band ${c.band}">${BAND_LABEL[c.band]}</span>`)}
+            ${row('Score', (c) => `<span class="sl-score">${c.score}</span><span class="sl-of">/100</span>${c.score === best && cols.filter((x) => !x.missing).length > 1 ? ' <span class="sl-best">highest here</span>' : ''}<span class="sl-band ${c.band}">${c.bandText}</span>`)}
             ${row('Change', (c) => (c.change == null ? '<span class="muted">First inspection in this system</span>'
               : `<span class="sl-change ${c.change > 0 ? 'is-up' : c.change < 0 ? 'is-down' : ''}"><span aria-hidden="true">${c.change > 0 ? '▲' : c.change < 0 ? '▼' : '●'}</span> ${c.change === 0 ? 'No change' : `${signed(c.change)} points`}</span><span class="sl-sub">since ${formatDate(c.prevDate)}</span>`))}
             ${row('Last inspected', (c) => `${formatDate(c.date)}${c.age.stale ? `<span class="stale-tag">${ageText(c.age.years)} old</span><span class="sl-sub">Past the usual ${STALE_YEARS}-year re-inspection: this score may be out of date.</span>` : ''}`)}

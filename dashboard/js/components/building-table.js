@@ -6,11 +6,9 @@
 //   Choosing an address closes the dialog and selects the building on the map.
 //   Escape closes only the dialog, never what is behind it (main.js skips key events already handled).
 
-import { scoreBand, inspectionAge, ageText, STALE_YEARS } from '../model.js';
+import { scoreBand, bandLabel, inspectionAge, ageText, STALE_YEARS } from '../model.js';
 import { esc, fmt, titleCase, formatDate } from '../ui.js';
 import * as Shortlist from '../shortlist.js';
-
-export const BAND_TEXT = { low10: 'lowest 10% in Toronto', low25: 'lowest 25% in Toronto', other: '' };
 
 export const COLS = [
   { key: 'address', label: 'Address', get: (r) => titleCase(r.address), cmp: (a, b) => a.localeCompare(b) },
@@ -118,7 +116,7 @@ export function openBuildingDialog(opts) {
       return `<tr>
         <td class="save-col">${saveButton(r.rsn, name)}</td>
         <th scope="row"><button type="button" class="link-btn" data-rsn="${r.rsn}">${esc(name)}</button></th>
-        <td class="is-num"><span class="nl-score ${band}">${r.score}</span>${BAND_TEXT[band] ? `<span class="visually-hidden"> (${BAND_TEXT[band]})</span>` : ''}</td>
+        <td class="is-num"><span class="nl-score ${band}">${r.score}</span>${band !== 'other' ? `<span class="visually-hidden"> (${bandLabel(band, pm).toLowerCase()})</span>` : ''}</td>
         <td data-col="date">${dateCell(r, M)}</td>
         <td class="is-num" data-col="yearBuilt">${r.yearBuilt ?? '<span class="muted">–</span>'}</td>
         <td class="is-num" data-col="storeys">${r.storeys ?? '<span class="muted">–</span>'}</td>
