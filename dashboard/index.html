@@ -196,6 +196,7 @@
           <div class="tools" role="group" aria-label="Map tools">
             <button type="button" class="tool" id="lens-btn" aria-expanded="false" aria-controls="lens-menu">Analysis</button>
             <button type="button" class="tool" id="layers-btn" aria-expanded="false" aria-controls="layers-panel">Filters</button>
+            <button type="button" class="tool" id="shortlist-btn" aria-haspopup="dialog">Saved <span class="tool-count" id="shortlist-count"></span></button>
             <button type="button" class="tool" id="compare-btn" aria-pressed="false">Compare</button>
           </div>
 
@@ -297,6 +298,13 @@
               <p class="lens-method"><button type="button" class="info-link" data-info="lens-method" data-info-from="q3-method" aria-label="How to read this chart">How to read this</button></p><div id="q3-method" class="info-source" hidden></div>
             </section>
 
+            <section class="lens-view" data-lens="slopes" hidden>
+              <p class="view-intro">Each building's most recent re-inspection, from its previous score to its latest. Buildings that rose and fell are drawn apart. <button type="button" class="info-btn" data-info="reinspection" aria-label="What a re-inspection is">i</button></p>
+              <div id="slope-chart" class="chart"></div>
+              <div class="finding" id="q6-takeaway"></div>
+              <p class="lens-method"><button type="button" class="info-link" data-info="lens-method" data-info-from="q6-method" aria-label="How to read this chart">How to read this</button></p><div id="q6-method" class="info-source" hidden></div>
+            </section>
+
             <section class="lens-view" data-lens="movers" hidden>
               <p class="view-intro">The largest rises and drops between consecutive evaluations. Select one to find it on the map. <button type="button" class="info-btn" data-info="movers" aria-label="How movers are chosen">i</button></p>
               <fieldset class="seg seg-sm" id="movers-dir">
@@ -337,7 +345,7 @@
               <header class="view-head bx-head xr-head">
                 <button type="button" class="bx-back" id="xr-back"><span aria-hidden="true">←</span> Back to map</button>
                 <div class="bx-id">
-                  <h1 id="xr-title"></h1>
+                  <div class="bx-title-row"><h1 id="xr-title"></h1><span class="bx-save" id="xr-save"></span></div>
                   <p class="bx-meta" id="xr-meta"></p>
                 </div>
                 <div class="bx-score" id="xr-score"></div>
@@ -351,6 +359,7 @@
                 </div>
                 <!-- the comparison is one shared view (Compare buildings), opened with this building as Building A -->
                 <button type="button" class="bx-compare-btn" id="xr-compare-open">Compare with another building <span aria-hidden="true">→</span></button>
+                <button type="button" class="bx-method-btn" id="xr-questions-open" aria-haspopup="dialog">Questions to ask</button>
                 <button type="button" class="bx-method-btn" id="xr-method-open" aria-haspopup="dialog">Methodology</button>
               </div>
 

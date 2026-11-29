@@ -97,7 +97,10 @@ export function buildModel(data) {
   for (const e of ['cur', 'pre']) byPeriod[e].cats = data.cats[e];
   const wards = d3.rollups(data.records.filter((r) => r.ward), (v) => v[0].wardName, (r) => r.ward)
     .sort((a, b) => d3.ascending(a[0], b[0])).map(([ward, name]) => ({ ward, name }));
-  return { data, byPeriod, wards, wardName: new Map(wards.map((w) => [w.ward, w.name])) };
+  // The newest inspection anywhere in the data: how old a score is gets measured from here, not from today, so the
+  // warning means the same thing however long after publication the page is read.
+  const refTime = d3.max(data.records, (r) => r.time);
+  return { data, byPeriod, wards, wardName: new Map(wards.map((w) => [w.ward, w.name])), refTime };
 }
 
 export const scoreBand = (score, pm) => (score <= pm.t10 ? 'low10' : score <= pm.t25 ? 'low25' : 'other');
@@ -169,4 +172,22 @@ export function biggestMovers(pairs, n) {
     return [...best.values()].sort((a, b) => better(a.delta, b.delta) * -1 || d3.ascending(a.b.address, b.b.address)).slice(0, n);
   };
   return { up: pick((a, b) => a - b), down: pick((a, b) => b - a) };
+}
+
+// ---- how old a score is --------------------------------------------------------------------------------------
+// Buildings are re-inspected about every two years (current system: median gap 2.05 years, 90% within 2.3), so a
+// latest score from more than two years before the newest inspection in the data is past its usual re-inspection
+// and may not reflect the building today. Measured from M.refTime (see buildModel), never from today's date.
+export const STALE_YEARS = 2;
+export function inspectionAge(rec, M) {
+  if (!rec?.time || !M?.refTime) return { years: null, stale: false };
+  const years = Math.max(0, (M.refTime - rec.time) / 864e5 / 365.25);
+  return { years, stale: years > STALE_YEARS };
+}
+// "2.6 years" (one decimal under 10 years)
+export const ageText = (years) => `${years < 10 ? years.toFixed(1) : Math.round(years)} years`;
+export function staleNote(rec, M) {
+  const { years, stale } = inspectionAge(rec, M);
+  if (!stale) return '';
+  return `Inspected ${ageText(years)} before the newest inspection in the data. Buildings are usually re-inspected about every ${STALE_YEARS} years, so this score may not reflect the building today.`;
 }

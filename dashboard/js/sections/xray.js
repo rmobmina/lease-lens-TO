@@ -5,11 +5,13 @@
 // provenance, the 2D fallback (no WebGL only), and loading the 3D scene on demand.
 // The scene is ../xray/scene.js (Three.js, lazy-loaded); data work is ../xray-model.js.
 
-import { itemLabel, itemProblemRates } from '../model.js';
+import { itemLabel, itemProblemRates, inspectionAge, ageText, staleNote } from '../model.js';
 import { XRAY_ZONES, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass } from '../xray-model.js';
 import { pct, fmt, esc, titleCase, formatDate, cssVar, signed } from '../ui.js';
 import { renderTimeline } from './xray-timeline.js';
 import { reducedMotion } from '../motion.js';
+import { saveButton, syncSaveButtons } from '../components/building-table.js';
+import { openQuestions } from './questions.js';
 
 const $ = (id) => document.getElementById(id);
 const SHARDS = 64;                // must match scripts/build_massing.py
@@ -136,10 +138,34 @@ function setTab(tab, { focus = false } = {}) {
 }
 
 function rerender() { if (lastCtx) renderXray(lastCtx.ctx, lastCtx.M, lastCtx.xs); }
+// The latest score, past the usual re-inspection interval (model.js inspectionAge). An earlier inspection the reader
+// opened on purpose is old by definition, so it is never tagged.
+const isLatestStale = (rec, latest) => !!lastCtx?.M && (!latest || rec.time === latest.time) && inspectionAge(rec, lastCtx.M).stale;
 
 // ---- header: address, the facts that matter, the score and when it was given -------------------------
+// ☆ beside the building's name (the star alone, as asked; screen readers hear "Save … to your shortlist"). It saves the BUILDING, whichever inspection is open (the shortlist always shows
+// each building's latest score). The header element persists, so the button is kept in step with the shortlist by
+// one listener, attached the first time.
+let saveSynced = false;
+let shownRec = null;   // the inspection on screen: the landlord questions are about this one
+function renderSave(rec) {
+  const host = $('xr-save');
+  if (!host) return;
+  host.innerHTML = saveButton(rec.rsn, titleCase(rec.address), 'save-btn save-btn-lg');   // the star alone; its name is in its accessible label
+  if (!saveSynced) {
+    syncSaveButtons(host, () => {
+      host.querySelector('.bx-save-full')?.remove();
+      host.insertAdjacentHTML('beforeend', '<span class="bx-save-full" role="status">4 buildings already saved. Remove one from Saved on the map first.</span>');
+    });
+    document.addEventListener('shortlistchange', () => host.querySelector('.bx-save-full')?.remove());
+    saveSynced = true;
+  }
+}
+
 function renderHead(rec, pm, isDefault, latestInPeriod, all) {
   $('xr-title').textContent = titleCase(rec.address);
+  renderSave(rec);
+  shownRec = rec;
   $('xr-meta').innerHTML = [
     `<span title="Ward ${+rec.ward}">${esc(rec.wardName)}</span>`,
     rec.yearBuilt ? `Built ${rec.yearBuilt}` : 'Year built not recorded',
@@ -147,7 +173,7 @@ function renderHead(rec, pm, isDefault, latestInPeriod, all) {
     rec.units ? `${rec.units} units` : null,
   ].filter(Boolean).join('<span class="bx-dot" aria-hidden="true"> · </span>');
   $('xr-score').innerHTML = `<p class="bx-score-line"><span class="visually-hidden">RentSafeTO score </span><span class="bx-score-num">${rec.score}</span><span class="bx-score-of">/ 100</span></p>
-    <p class="bx-score-date">Inspected ${formatDate(rec.date)}</p>`;
+    <p class="bx-score-date">Inspected ${formatDate(rec.date)}${isLatestStale(rec, latestInPeriod) ? ` <span class="stale-tag" title="${esc(staleNote(rec, lastCtx.M))}">${ageText(inspectionAge(rec, lastCtx.M).years)} old</span>` : ''}</p>`;
   // Only what needs saying: an earlier inspection is open, or the shown one is from the other scoring system.
   const notes = [];
   if (!isDefault) notes.push(`<span>Earlier inspection (${all.indexOf(rec) + 1} of ${all.length}).</span> <button type="button" class="link-btn" id="xr-back-latest">Back to the ${latestInPeriod ? 'latest' : 'most recent'} inspection</button>`);
@@ -656,6 +682,7 @@ function wire() {
   $('xr-focus').addEventListener('click', () => scene3d?.api?.focus(lastCtx?.xs.zone));
   $('xr-back').addEventListener('click', () => $('depth-back').click());
   $('xr-method-open').addEventListener('click', openMethod);
+  $('xr-questions-open').addEventListener('click', (e) => { if (shownRec) openQuestions({ rec: shownRec, M: lastCtx.M, opener: e.currentTarget }); });
   $('xr-compare-open').addEventListener('click', () => { if (lastCtx?.xs.rsn) lastCtx.ctx.openCompare(lastCtx.xs.rsn); });
   const dlg = $('xr-method-dialog');
   $('xr-method-close').addEventListener('click', () => dlg.close());

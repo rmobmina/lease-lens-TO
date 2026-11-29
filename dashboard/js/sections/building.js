@@ -8,12 +8,15 @@
 //              the full list, and the two analysis layers that work per ward.
 // It replaces the old full-page Building Explorer; the numbers and rules are the same.
 
-import { scoreBand } from '../model.js';
+import { scoreBand, staleNote } from '../model.js';
 import { buildingEvaluations, timelinePoints } from '../xray-model.js';
 import { nearby } from '../atlas/logic.js';
 import { renderTimeline } from './xray-timeline.js';
 import { pct, fmt, esc, titleCase, formatDate } from '../ui.js';
 import { reducedMotion } from '../motion.js';
+import { openBuildingDialog, sortBuildings, saveButton } from '../components/building-table.js';
+import * as Shortlist from '../shortlist.js';
+import { openQuestions } from './questions.js';
 
 const BAND = {
   low10: { label: 'Lowest 10% in Toronto', cls: 'band-low10' },
@@ -48,7 +51,7 @@ function renderBuildingCard(box, ctx, M, opts) {
       <button type="button" class="icon-button place-close" data-act="close" aria-label="Close building details" title="Close (Esc)">×</button>
     </header>
     <p class="place-kicker">Ward ${+any.ward} · ${esc(any.wardName)}</p>
-    <h2 id="place-title" tabindex="-1">${esc(titleCase(any.address))}</h2>`;
+    <div class="place-title-row"><h2 id="place-title" tabindex="-1">${esc(titleCase(any.address))}</h2>${saveButton(any.rsn, titleCase(any.address), 'save-btn save-btn-lg', { text: true })}</div>`;
 
   if (!r) {
     box.innerHTML = `${head}
@@ -79,6 +82,7 @@ function renderBuildingCard(box, ctx, M, opts) {
     <div class="place-findings">
       <p class="place-context"><b>${poor}</b> of ${rated.length} items rated poorly</p>
       <p class="place-date">Last inspected <b>${formatDate(r.date)}</b></p>
+      ${staleNote(r, M) ? `<p class="stale-note"><span aria-hidden="true">⚠</span> ${staleNote(r, M)}</p>` : ''}
       <p class="place-facts">${facts.join(' · ')}</p>
     </div>
     <div class="place-actions" role="group" aria-label="Building actions">
@@ -88,6 +92,7 @@ function renderBuildingCard(box, ctx, M, opts) {
         <button type="button" class="btn place-sec-btn" data-act="tab" data-tab="nearby" ${pressed('nearby')} aria-controls="place-more">Compare nearby</button>
       </div>
     </div>
+    ${tab === 'summary' ? '<p class="place-link"><button type="button" class="link-btn" data-act="questions" aria-haspopup="dialog">Questions to ask the landlord</button></p>' : ''}
     <div class="place-more" id="place-more" aria-live="polite"></div>`;
 
   const more = box.querySelector('#place-more');
@@ -95,6 +100,7 @@ function renderBuildingCard(box, ctx, M, opts) {
   if (tab === 'history') renderHistory(more, r, ctx, M, opts);
   more.hidden = tab === 'summary';
   wire(box, opts, selected);
+  box.querySelector('[data-act="questions"]')?.addEventListener('click', (e) => openQuestions({ rec: r, M, opener: e.currentTarget }));
 }
 
 function renderNearby(el, r, ctx, M) {
@@ -209,7 +215,7 @@ function renderWardCard(box, ctx, M, opts) {
       </div>
     </div>`;
   wire(box, opts);
-  box.querySelector('[data-act="ward-all"]').addEventListener('click', (e) => openWardTable(inWard, name, pm, opts, e.currentTarget));
+  box.querySelector('[data-act="ward-all"]').addEventListener('click', (e) => openWardTable(inWard, name, pm, M, opts, e.currentTarget));
   // The preview: five rows where they fit; on a short screen or with larger Display text it drops rows (to three)
   // until the card's actions fit without scrolling. If even three don't fit, the card itself scrolls, so every
   // action and the full-list link stay reachable.
@@ -242,107 +248,17 @@ function renderWardCard(box, ctx, M, opts) {
   });
 }
 
-// ---- every building in a ward: a sortable, searchable table in a dialog -----------------------------------
-// The card stays short (the page never scrolls); the full list opens on request. Every column heading sorts the
-// list (click again to reverse): each shows ↕ until it is the sort, then ▲ or ▼. Filter by address. Choosing a
-// building closes the dialog and selects it on the map.
-const COLS = [
-  { key: 'address', label: 'Address', get: (r) => titleCase(r.address), cmp: (a, b) => a.localeCompare(b) },
-  { key: 'score', label: 'Score', get: (r) => r.score, num: true },
-  { key: 'date', label: 'Latest inspection', get: (r) => r.date ?? '', cmp: (a, b) => a.localeCompare(b) },
-  { key: 'yearBuilt', label: 'Built', get: (r) => r.yearBuilt, num: true },
-  { key: 'storeys', label: 'Storeys', get: (r) => r.storeys, num: true },
-  { key: 'units', label: 'Units', get: (r) => r.units, num: true },
-];
-let tableSort = { key: 'score', dir: 1 };   // lowest scores first, like the card; kept between openings
+// ---- every building in a ward: the shared sortable, filterable table (components/building-table.js) ------------
+// The card stays short (the page never scrolls); the full list opens on request.
+export const sortWardRows = sortBuildings;   // kept under its old name for the tests
 
-export function sortWardRows(rows, { key, dir }) {
-  const col = COLS.find((c) => c.key === key) ?? COLS[1];
-  const cmp = col.cmp ?? ((a, b) => a - b);
-  return [...rows].sort((a, b) => {
-    const va = col.get(a), vb = col.get(b);
-    if (va == null || vb == null) return va == null && vb == null ? 0 : va == null ? 1 : -1;   // not recorded: always last
-    return dir * cmp(va, vb) || a.address.localeCompare(b.address);
+function openWardTable(inWard, name, pm, M, opts, opener) {
+  openBuildingDialog({
+    id: 'ward-table-dialog', kicker: `${pm.P.label} system`, title: `Every evaluated building in ${name}`,
+    caption: `Buildings in ${name}, with their latest score.`, M, pm, rows: inWard,
+    emptyText: `No building in ${name} matches that address.`,
+    onSelect: opts.onSelect, opener,
   });
-}
-
-function openWardTable(inWard, name, pm, opts, opener) {
-  let dlg = document.getElementById('ward-table-dialog');
-  if (!dlg) {
-    dlg = document.createElement('dialog');
-    dlg.className = 'bx-dialog ward-dialog';
-    dlg.id = 'ward-table-dialog';
-    dlg.setAttribute('aria-labelledby', 'ward-table-title');
-    document.body.append(dlg);
-  }
-  dlg.innerHTML = `
-    <div class="bx-dialog-head">
-      <div><p class="place-kicker">${esc(pm.P.label)} system</p><h2 id="ward-table-title">Every evaluated building in ${esc(name)}</h2></div>
-      <button type="button" class="popover-close" data-close aria-label="Close the list">×</button>
-    </div>
-    <div class="ward-table-tools">
-      <label class="visually-hidden" for="ward-table-q">Filter by address</label>
-      <input id="ward-table-q" type="search" placeholder="Filter by address" autocomplete="off" spellcheck="false" />
-      <p class="ward-table-count" id="ward-table-count" aria-live="polite"></p>
-    </div>
-    <div class="bx-dialog-body ward-table">
-      <table>
-        <caption class="visually-hidden">Buildings in ${esc(name)}, with their latest score. Column headings sort the table.</caption>
-        <thead><tr>${COLS.map((c) => `<th scope="col" data-key="${c.key}" data-col="${c.key}" class="${c.num ? 'is-num' : ''}"><button type="button"><span class="th-label">${c.label}</span><span class="sort-mark" aria-hidden="true"></span></button></th>`).join('')}</tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>`;
-
-  const q = dlg.querySelector('#ward-table-q');
-  const table = dlg.querySelector('table');
-  const body = dlg.querySelector('tbody');
-  const draw = () => {
-    table.dataset.sort = tableSort.key;   // on phones, the sorted column stays visible (building.css)
-    const needle = q.value.trim().toLowerCase();
-    const rows = sortWardRows(inWard.filter((r) => !needle || r.address.toLowerCase().includes(needle)), tableSort);
-    dlg.querySelectorAll('thead th').forEach((th) => {
-      const on = th.dataset.key === tableSort.key;
-      th.setAttribute('aria-sort', on ? (tableSort.dir > 0 ? 'ascending' : 'descending') : 'none');
-      const mark = th.querySelector('.sort-mark');
-      mark.textContent = on ? (tableSort.dir > 0 ? '▲' : '▼') : '↕';
-      mark.classList.toggle('is-on', on);
-      th.querySelector('button').setAttribute('aria-label', `${th.querySelector('.th-label').textContent}: ${on ? `sorted ${tableSort.dir > 0 ? 'ascending' : 'descending'}, click to reverse` : 'click to sort'}`);
-    });
-    body.innerHTML = rows.map((r) => {
-      const band = scoreBand(r.score, pm);
-      return `<tr>
-        <th scope="row"><button type="button" class="link-btn" data-rsn="${r.rsn}">${esc(titleCase(r.address))}</button></th>
-        <td class="is-num"><span class="nl-score ${band}">${r.score}</span>${BAND[band].mark ? `<span class="visually-hidden"> (${BAND[band].label})</span>` : ''}</td>
-        <td data-col="date">${formatDate(r.date)}</td>
-        <td class="is-num" data-col="yearBuilt">${r.yearBuilt ?? '<span class="muted">–</span>'}</td>
-        <td class="is-num" data-col="storeys">${r.storeys ?? '<span class="muted">–</span>'}</td>
-        <td class="is-num" data-col="units">${r.units ?? '<span class="muted">–</span>'}</td>
-      </tr>`;
-    }).join('') || `<tr><td colspan="${COLS.length}" class="muted">No building in this ward matches “${esc(q.value)}”.</td></tr>`;
-    dlg.querySelector('#ward-table-count').textContent = needle ? `${fmt.n(rows.length)} of ${fmt.n(inWard.length)} buildings` : `${fmt.n(inWard.length)} buildings`;
-  };
-  dlg.querySelectorAll('thead th button').forEach((b) => b.addEventListener('click', () => {
-    const key = b.parentElement.dataset.key;
-    tableSort = tableSort.key === key ? { key, dir: -tableSort.dir } : { key, dir: key === 'address' || key === 'score' ? 1 : -1 };
-    draw();
-  }));
-
-  q.addEventListener('input', draw);
-  body.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-rsn]');
-    if (!b) return;
-    dlg.close();
-    opts.onSelect(b.dataset.rsn);
-  });
-  const close = () => dlg.close();
-  dlg.querySelector('[data-close]').addEventListener('click', close);
-  dlg.onclick = (e) => { if (e.target === dlg) close(); };
-  // Escape closes only the dialog, never the ward behind it (main.js skips key events already handled)
-  dlg.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-  dlg.onclose = () => { if (opener.isConnected) opener.focus(); };
-  draw();
-  dlg.showModal();
-  q.focus();
 }
 
 function wire(box, opts, rsn) {
@@ -355,4 +271,22 @@ function wire(box, opts, rsn) {
     if (a === 'lens') opts.onLens(b.dataset.lens);
   }));
   box.querySelectorAll('[data-rsn]').forEach((b) => b.addEventListener('click', () => opts.onSelect(b.dataset.rsn)));
+  // ☆ Save: one delegated listener per card container (the card is redrawn often; this is attached once)
+  if (!box.dataset.saveWired) {
+    box.dataset.saveWired = '1';
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-save]');
+      if (!b || !box.contains(b)) return;
+      box.querySelector('.save-full')?.remove();
+      if (Shortlist.toggle(b.dataset.save) === 'full') {
+        b.closest('.place-title-row')?.insertAdjacentHTML('afterend', `<p class="place-note save-full" role="status">You have saved ${Shortlist.MAX} buildings, the most allowed. Open Saved on the map to remove one.</p>`);
+        return;
+      }
+      const tmp = document.createElement('div');
+      tmp.innerHTML = saveButton(b.dataset.save, b.dataset.name, b.className.replace(' has-text', ''), { text: !!b.dataset.text });
+      const nb = tmp.firstElementChild;
+      b.replaceWith(nb);
+      nb.focus();
+    });
+  }
 }

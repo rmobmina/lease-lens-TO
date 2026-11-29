@@ -23,6 +23,9 @@ import { renderAge } from './sections/age.js';
 import { renderProblems } from './sections/problems.js';
 import { renderChanges } from './sections/changes.js';
 import { renderMovers } from './sections/movers.js';
+import { renderSlopes } from './sections/slopes.js';
+import { openShortlist } from './sections/shortlist-view.js';
+import * as Shortlist from './shortlist.js';
 import { renderPlace } from './sections/building.js';
 import { renderFingerprint } from './sections/fingerprint.js';
 import { renderXray, parkXray, loadMassing, holdStage, warmXray } from './sections/xray.js';
@@ -50,6 +53,7 @@ const LENSES = [
   { id: 'age', label: 'Building age and score', scale: 'local', render: renderAge },
   { id: 'problems', label: 'Common inspection problems', scale: 'local', render: (ctx) => renderProblems(ctx, state.problems) },
   { id: 'movers', label: 'Biggest score changes', scale: 'local', render: (ctx) => renderMovers(ctx, state.movers) },
+  { id: 'slopes', label: 'Score changes, building by building', scale: 'local', render: (ctx) => renderSlopes(ctx) },
 ];
 const lensById = new Map(LENSES.map((l) => [l.id, l]));
 
@@ -905,6 +909,20 @@ function closeMenus(except) {
 let themeStale = false; // theme changed while the map was hidden
 
 function wireShell() {
+  // Saved buildings: a dialog over the map (sections/shortlist-view.js)
+  $('shortlist-btn').addEventListener('click', (e) => {
+    closeMenus();
+    openShortlist({ M, era: state.period, eraLabel: M.byPeriod[state.period].P.label, onSelect: (rsn) => select(rsn),
+      onInspect: (rsn) => goDeep(`#/xray/${rsn}`), opener: e.currentTarget });
+  });
+  const showCount = () => {
+    const n = Shortlist.load().length;
+    $('shortlist-count').textContent = n ? String(n) : '';
+    $('shortlist-btn').setAttribute('aria-label', `Saved buildings, ${n} of ${Shortlist.MAX}`);
+  };
+  document.addEventListener('shortlistchange', showCount);
+  showCount();
+
   for (const [b, p] of MENUS) {
     $(b).addEventListener('click', () => {
       const open = $(p).hidden;
