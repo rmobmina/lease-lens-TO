@@ -50,7 +50,7 @@ function distribution(el, D) {
   svg.append('text').attr('class', 'axis-title').attr('x', W - m.right).attr('y', H - 6).attr('text-anchor', 'end').text('Latest score (out of 100)');
   svg.append('g').selectAll('rect').data(bins.filter((d) => d.score >= lo)).join('rect')
     .attr('x', (d) => x(d.score)).attr('width', x.bandwidth()).attr('y', (d) => y(d.n)).attr('height', (d) => y(0) - y(d.n))
-    .attr('fill', (d) => (d.score === median ? cssVar('--accent') : cssVar('--chart-neutral')))
+    .attr('fill', (d) => (d.score === median ? cssVar('--ink') : cssVar('--chart-neutral')))
     .attr('class', (d) => (d.score === median ? 'story-median' : null))
     .on('mouseenter', (ev, d) => tip.show(`<b>Score ${d.score}</b><br>${fmt.n(d.n)} buildings`, ev))
     .on('mousemove', (ev) => tip.move(ev)).on('mouseleave', () => tip.hide());

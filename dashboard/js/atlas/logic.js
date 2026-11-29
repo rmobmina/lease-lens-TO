@@ -70,7 +70,7 @@ export function wardChoropleth(pm) {
 export function choroplethSummary(ch, fmtPct) {
   const solid = ch.rows.filter((d) => d.n >= SMALL_WARD);
   const top = solid.slice(0, 3), bottom = solid.slice(-3).reverse();
-  return `Citywide, ${fmtPct(ch.city)} of ${ch.n.toLocaleString('en-CA')} evaluated buildings score in the lowest 10% (score ${ch.t10} or below). `
+  return `Citywide, ${fmtPct(ch.city)} of ${ch.n.toLocaleString('en-CA')} evaluated buildings score ${ch.t10} or below. `
     + `Highest shares: ${top.map((d) => `${d.name} ${fmtPct(d.share)}`).join(', ')}. `
     + `Lowest shares: ${bottom.map((d) => `${d.name} ${fmtPct(d.share)}`).join(', ')}.`;
 }

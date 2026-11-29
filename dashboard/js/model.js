@@ -104,6 +104,8 @@ export function buildModel(data) {
 }
 
 export const scoreBand = (score, pm) => (score <= pm.t10 ? 'low10' : score <= pm.t25 ? 'low25' : 'other');
+// A band in words: the actual scores it covers. ("Lowest 10%" reads as a mistake, because ties make it hold 11%.)
+export const bandLabel = (band, pm) => (band === 'low10' ? `Score of ${pm.t10} or below` : band === 'low25' ? `Score of ${pm.t10 + 1}–${pm.t25}` : `Score above ${pm.t25}`);
 
 // ---- per-question summaries -------------------------------------------------
 
@@ -126,11 +128,23 @@ export function pearson(pts, x, y) {
   return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
 }
 
-export function decadeMedians(pts, minN) {
-  return d3.rollups(pts, (v) => ({ n: v.length, median: d3.median(v, (r) => r.score) }), (r) => Math.floor(r.yearBuilt / 10) * 10)
-    .filter(([d, s]) => d >= 1900 && s.n >= minN)
-    .map(([decade, s]) => ({ decade, ...s }))
-    .sort((a, b) => a.decade - b.decade);
+// Building eras for the age chart's box plots: each era's quartiles, median, whisker ends (furthest score within
+// 1.5 × the middle half) and the scores beyond them.
+export const AGE_ERAS = [
+  { key: 'pre1950', label: 'Pre-1950', long: 'Built before 1950', test: (y) => y < 1950 },
+  ...[1950, 1960, 1970, 1980, 1990].map((d) => ({ key: `${d}`, label: `${d}s`, long: `Built in the ${d}s`, test: (y) => y >= d && y < d + 10 })),
+  { key: '2000', label: '2000+', long: 'Built 2000 or later', test: (y) => y >= 2000 },
+];
+export function ageGroups(pts) {
+  return AGE_ERAS.map((era) => {
+    const v = pts.filter((r) => era.test(r.yearBuilt));
+    if (!v.length) return { ...era, n: 0, outliers: [] };
+    const s = v.map((r) => r.score).sort(d3.ascending);
+    const [q1, median, q3] = [0.25, 0.5, 0.75].map((q) => d3.quantileSorted(s, q));
+    const fence = 1.5 * (q3 - q1);
+    const inside = s.filter((x) => x >= q1 - fence && x <= q3 + fence);
+    return { ...era, n: v.length, q1, median, q3, lo: inside[0], hi: inside.at(-1), outliers: v.filter((r) => r.score < inside[0] || r.score > inside.at(-1)) };
+  });
 }
 
 // Share of buildings (latest evaluation) where each inspection item was rated poor.

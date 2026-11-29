@@ -37,7 +37,7 @@ const DIM = 0.42;                // how far unselected rooms fade toward the sky
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-export function createXrayScene(container, { onSelect, onHover, onContextLost, palette, reducedMotion }) {
+export function createXrayScene(container, { onSelect, onHover, onItem, onItemHover, onContextLost, palette, reducedMotion }) {
   const canvasWrap = document.createElement('div');
   canvasWrap.className = 'xr-canvas';
   const chip = document.createElement('div');
@@ -160,8 +160,19 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     state.sheet.userData.dispose();
     state.sheet = null;
   }
-  // items: [{ col, cls }] — the record items of the inspection shown and their rating classes
+  // One record tile (both faces) drawn larger, so a row in the list can be found on the sheet.
+  function hoverItem(col) {
+    state.sheet?.traverse((m) => {
+      if (!m.userData.tile) return;
+      m.userData.baseScale ??= m.scale.clone();
+      m.scale.copy(m.userData.baseScale);
+      if (m.userData.item === col) m.scale.set(m.userData.baseScale.x * 1.22, m.userData.baseScale.y * 1.22, m.userData.baseScale.z * 2);
+    });
+    requestRender();
+  }
+  // items: [{ col, cls, label, text }] — the record items of the inspection shown and their rating classes
   function setRecords(items) {
+    state.items = new Map(items.map((i) => [i.col, i]));
     if (!state.building) return;
     clearSheet();
     const list = items.length ? items : [{ col: 'none', cls: 'none' }];
@@ -307,11 +318,11 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
       // outward: from the sheet's anchor on the façade toward the sheet (data frame y → world −z)
       const r = b.records, n = new THREE.Vector3(r.at[0] - r.wall[0], 0, -(r.at[1] - r.wall[1])).normalize();
       const face = Math.atan2(n.x, n.z), h = homeAngles('exterior').theta;
-      const turn = Math.sign(Math.sin(h - face)) * THREE.MathUtils.degToRad(22);
+      const turn = Math.sign(Math.sin(h - face)) * THREE.MathUtils.degToRad(22);   // only if face-on is blocked
       // the first heading whose fitted camera is clear of the building (a sheet in a concave bay of the
       // footprint can sit inside its convex hull); otherwise the wider view with the lower storeys
-      const phi = THREE.MathUtils.degToRad(74), d = THREE.MathUtils.degToRad;
-      for (const th of [face + turn, face - turn, face + 2.2 * turn, face - 2.2 * turn, h]) {
+      const phi = THREE.MathUtils.degToRad(88), d = THREE.MathUtils.degToRad;
+      for (const th of [face, face + turn, face - turn, face + 2.2 * turn, face - 2.2 * turn, h]) {
         const fit = fitView(pts, { theta: th, phi, fov: camera.fov, aspect: camera.aspect, insets: safeInsets(), near: camera.near * 4 });
         const cam = new THREE.Vector3().setFromSphericalCoords(Math.max(fit.distance, controls.minDistance), phi, th).add(new THREE.Vector3(...fit.target));
         if (!pushOutside(fit.target, cam.toArray(), b.hull, topOf(), Math.max(1.5, b.fh * 0.7))) return fitTo(pts, th, phi, 800);
@@ -627,7 +638,9 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     return hits[0] ?? null;
   }
   function materialName(o) { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m.userData.name; }
-  function setHover(zone, ev) {
+  let hotItem = null;
+  function setHover(zone, ev, item = null) {
+    if (item !== hotItem) { hotItem = item; hoverItem(item); onItemHover?.(item); }
     if (zone !== state.hover) {
       state.hover = zone;
       el.style.cursor = zone ? 'pointer' : '';
@@ -638,7 +651,8 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     chip.hidden = !l || !ev;
     if (l && ev) {
       const r = container.getBoundingClientRect();
-      chip.innerHTML = `<b>${l.name}</b><span>${l.summary}</span>`;
+      const it = item && state.items?.get(item);
+      chip.innerHTML = it ? `<b>${it.label}</b><span>${it.text}. Select to find it in the list.</span>` : `<b>${l.name}</b><span>${l.summary}</span>`;
       const x = Math.min(ev.clientX - r.left + 14, r.width - 290);
       chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(ev.clientY - r.top + 16)}px)`;
     }
@@ -653,7 +667,11 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     clearTimeout(clickTimer);
     const h = hitAt(ev);
     // wait briefly so a double-click (fly to point) doesn't also toggle the selection
-    clickTimer = setTimeout(() => { const z = h?.object.userData.zone ?? null; onSelect(z && z === state.selected ? null : z); }, 230);
+    clickTimer = setTimeout(() => {
+      const z = h?.object.userData.zone ?? null, item = h?.object.userData.item;
+      if (item && state.items?.has(item) && onItem) onItem(item);   // a record tile opens that item in the list
+      else onSelect(z && z === state.selected ? null : z);
+    }, 230);
   };
   const onDbl = (ev) => {
     clearTimeout(clickTimer);
@@ -666,7 +684,7 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     if (ev.pointerType === 'touch' || down) return;
     lastMove = ev;
     if (moveFrame) return;
-    moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (lastMove) setHover(hitAt(lastMove)?.object.userData.zone ?? null, lastMove); });
+    moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (!lastMove) return; const u = hitAt(lastMove)?.object.userData; setHover(u?.zone ?? null, lastMove, u?.item ?? null); });
   };
   const onLeave = () => setHover(null);
   const onLost = (e) => { e.preventDefault(); onContextLost?.(); };
@@ -739,6 +757,7 @@ export function createXrayScene(container, { onSelect, onHover, onContextLost, p
     },
     setPalette(p) { state.palette = p; kit.applyPalette(p, state.statuses); applyColours(); requestRender(); },
     hover: (z) => setHover(z),
+    hoverItem,
     render: requestRender,
     dispose() {
       state.disposed = true;

@@ -6,7 +6,7 @@
 // The scene is ../xray/scene.js (Three.js, lazy-loaded); data work is ../xray-model.js.
 
 import { itemLabel, itemProblemRates, inspectionAge, ageText, staleNote } from '../model.js';
-import { XRAY_ZONES, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass } from '../xray-model.js';
+import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass } from '../xray-model.js';
 import { pct, fmt, esc, titleCase, formatDate, cssVar, signed } from '../ui.js';
 import { renderTimeline } from './xray-timeline.js';
 import { reducedMotion } from '../motion.js';
@@ -15,7 +15,7 @@ import { openQuestions } from './questions.js';
 
 const $ = (id) => document.getElementById(id);
 const SHARDS = 64;                // must match scripts/build_massing.py
-const LIST_ORDER = ['exterior', 'shared', 'systems', 'grounds', 'records']; // the façade, the rooms top to bottom, the records sheet
+const LIST_ORDER = ZONE_ORDER;
 const MODES = ['exterior', 'cutaway', 'focus'];
 // Focus with nothing chosen opens the category that needs the most attention (ties: list order)
 const STATUS_RANK = { high: 3, some: 2, ok: 1, none: 0 };
@@ -260,6 +260,21 @@ function showItems(on) {
   });
 }
 
+// A record tile on the model was chosen: open the records list at that item.
+function openItem(col) {
+  if (!lastCtx) return;
+  Object.assign(lastCtx.xs, { zone: 'records', mode: 'focus', items: true });
+  rerender();
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#xr-panel [data-col="${CSS.escape(col)}"]`);
+    if (!el) return;
+    const d = el.querySelector('details');
+    if (d) d.open = true;
+    el.scrollIntoView({ block: 'nearest' });
+    (el.querySelector('summary') ?? el).focus({ preventScroll: true });
+  });
+}
+
 // One entry point for the list, the labels and the model: choosing a category opens its Focus view;
 // clearing it returns to the whole building with the cutaway open.
 function selectZone(zone) {
@@ -329,7 +344,7 @@ function renderPanel(profile, xs, M, prevSame) {
     const beforeTxt = !prevSame ? 'No earlier inspection in this scoring system.'
       : before == null ? `Not rated (${prevSame.naCats.includes(i.col) ? 'N/A' : 'blank'}) on ${formatDate(prevSame.date)}.`
         : `Rated ${before} of ${S.max} on ${formatDate(prevSame.date)}.`;
-    return `<li class="xr-item${i.poor ? ' is-poor' : ''}"><details>
+    return `<li class="xr-item${i.poor ? ' is-poor' : ''}" data-col="${esc(i.col)}"><details>
       <summary><span class="xr-item-name">${esc(itemLabel(i.col))}</span>
         <span class="xr-item-rating">${pips(i.rating, S)}<span class="xr-item-num">${i.rating} of ${S.max}</span>${i.poor ? '<span class="xr-tag">poor</span>' : ''}</span></summary>
       <dl class="xr-item-more">
@@ -339,6 +354,7 @@ function renderPanel(profile, xs, M, prevSame) {
         ${city ? `<dt>Across Toronto</dt><dd>${pct(city.share, 1)} of ${fmt.n(city.rated)} buildings had this item rated poorly in their latest ${rec.era === 'cur' ? '2023 – now' : '2017 – 2023'} evaluation.</dd>` : ''}
       </dl></details></li>`;
   };
+  const name = (i) => `<span data-col="${esc(i.col)}" tabindex="-1">${esc(itemLabel(i.col))}</span>`;
   box.innerHTML = `<div class="bx-panel-head">
       <button type="button" class="link-btn bx-back-link" id="xr-items-back"><span aria-hidden="true">←</span> All categories</button>
       <h2 class="xr-panel-title" tabindex="-1"><span class="xr-swatch s-${z.status}" aria-hidden="true"></span>${esc(meta.label)}</h2>
@@ -347,10 +363,16 @@ function renderPanel(profile, xs, M, prevSame) {
     </div>
     ${z.status === 'none' ? `<p class="card-text">${zoneFinding(z, rec.era)}</p>` : ''}
     ${rated.length ? `<ul class="xr-items" aria-label="Items rated in ${esc(meta.label)}">${rated.map(item).join('')}</ul>` : ''}
-    ${na.length ? `<p class="card-sub">Not applicable (N/A)</p><p class="xr-na">${na.map((i) => esc(itemLabel(i.col))).join(' · ')}</p>` : ''}
-    ${blank.length ? `<p class="card-sub">Not recorded (blank)</p><p class="xr-na">${blank.map((i) => esc(itemLabel(i.col))).join(' · ')}</p>` : ''}
+    ${na.length ? `<p class="card-sub">Not applicable (N/A)</p><p class="xr-na">${na.map(name).join(' · ')}</p>` : ''}
+    ${blank.length ? `<p class="card-sub">Not recorded (blank)</p><p class="xr-na">${blank.map(name).join(' · ')}</p>` : ''}
     <p class="xr-scale">Rated ${S.min}–${S.max}, where ${S.max} is the top mark; ${esc(S.text.replace(' on the', ' (on the').replace(' scale', ' scale)'))} counts as rated poorly.</p>`;
   $('xr-items-back').addEventListener('click', () => showItems(false));
+  // the records list and the tile sheet point at each other
+  if (z.key === 'records') box.querySelectorAll('[data-col]').forEach((el) => {
+    const on = () => scene3d?.api?.hoverItem(el.dataset.col), off = () => scene3d?.api?.hoverItem(null);
+    el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off);
+    el.addEventListener('focusin', on); el.addEventListener('focusout', off);
+  });
 }
 
 // where each category appears in the cutaway model (illustrative spaces, not real locations)
@@ -418,7 +440,7 @@ function readPalette() {
     'carBody', 'tire', 'board', 'cutLine', 'leader'];
   const kebab = (n) => n.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
   return {
-    accent: c('--accent'), sky: c('--xr-sky'), ground: c('--xr-ground'), outline: c('--xr-outline'),
+    accent: c('--select'), sky: c('--xr-sky'), ground: c('--xr-ground'), outline: c('--xr-outline'),
     overlay: { none: c('--xr-none'), ok: c('--xr-ov-ok'), some: c('--xr-some'), high: c('--xr-high') },
     rating: { p3: c('--fp-3'), p2: c('--fp-2'), p1: c('--fp-1'), p0: c('--fp-0'), na: c('--xr-none'), none: c('--xr-none') },
     mat: Object.fromEntries(names.map((n) => [n, c(`--xr-${kebab(n)}`)])),
@@ -441,7 +463,12 @@ function zoneLabels(profile) {
 
 function recordItems(profile) {
   const z = profile.zones.find((d) => d.key === 'records');
-  return z.items.map((i) => ({ col: i.col, cls: i.status === 'rated' ? ratingClass(i.rating, profile.scale) : 'na' }));
+  // the same order as the list beside it (lowest rating first, then by name), so the sheet reads like the list
+  const order = [...z.items].sort((a, b) => (a.rating ?? 99) - (b.rating ?? 99) || itemLabel(a.col).localeCompare(itemLabel(b.col)));
+  return order.map((i) => ({
+    col: i.col, cls: i.status === 'rated' ? ratingClass(i.rating, profile.scale) : 'na', label: esc(itemLabel(i.col)),
+    text: i.status === 'rated' ? `Rated ${i.rating} of ${profile.scale.max}` : i.status === 'na' ? 'Not applicable' : 'Not recorded',
+  }));
 }
 
 function renderStage(profile, xs, entry) {
@@ -483,6 +510,8 @@ function renderStage(profile, xs, entry) {
         reducedMotion,
         onSelect: (zone) => selectZone(zone),
         onHover: (zone) => document.querySelectorAll('.xr-zone').forEach((b) => b.classList.toggle('is-hover', b.dataset.zone === zone)),
+        onItem: (col) => openItem(col),
+        onItemHover: (col) => document.querySelectorAll('#xr-panel [data-col]').forEach((el) => el.classList.toggle('is-hover', el.dataset.col === col)),
         onContextLost: () => { disposeXray(); scene3d = { failed: true }; rerender(); },
       });
       scene3d.loading = false;
@@ -515,7 +544,7 @@ function renderStage(profile, xs, entry) {
     }
   }
   const items = recordItems(profile);
-  const rk = items.map((i) => i.cls).join();
+  const rk = items.map((i) => `${i.col}:${i.text}`).join();
   if (scene3d.recKey !== rk) { scene3d.recKey = rk; api.setRecords(items); }
   api.setSelected(xs.zone);
   api.setMode(xs.mode);
@@ -571,7 +600,7 @@ function drawDiagram(stage, profile, xs, why) {
   const ext = z.get('exterior');
   g.append('rect').attr('class', `xr-d-shape xr-d-facade${xs.zone === 'exterior' ? ' is-sel' : ''}`).attr('data-zone', 'exterior')
     .attr('x', fx - 4).attr('y', top + 26).attr('width', fw + 8).attr('height', 14 + 4 * fh).attr('fill', 'none')
-    .style('stroke', xs.zone === 'exterior' ? 'var(--accent)' : `var(--xr-${ext.status})`).style('stroke-width', 7)
+    .style('stroke', xs.zone === 'exterior' ? 'var(--select)' : `var(--xr-${ext.status})`).style('stroke-width', 7)
     .style('stroke-dasharray', ext.status === 'none' ? '6 4' : null);
   const label = (k, y, side = 'right') => {
     const d = z.get(k), x = side === 'right' ? fx + fw + 12 : fx - 12;

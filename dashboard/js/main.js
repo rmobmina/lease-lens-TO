@@ -353,7 +353,7 @@ function renderChromeNow() {
   // in Compare mode the Compare card takes the place card's spot (a ward or building card would compete with it)
   if (state.pick) { place.hidden = true; place.innerHTML = ''; } else renderPlace($('place'), ctx, M, {
     tab: state.placeTab,
-    onClose: () => (state.selected ? select(null) : setWard('')),
+    onClose: () => (state.selected ? select(null) : setWard('', { fly: false })),
     onTab: (t) => { state.placeTab = t; renderChrome(); },
     onInspect: (rsn, uid) => { state.xray.evalUid = uid ?? null; goDeep(`#/xray/${rsn}`); },
     onSelect: (rsn) => select(rsn, { focus: true }),
@@ -428,6 +428,9 @@ function toMap(fn) {
 }
 
 function renderLegend() {
+  // the "Buildings shown" filter names its groups by score
+  $('show-low25').textContent = `${M.byPeriod[state.period].t25} or below`;
+  $('show-low10').textContent = `${M.byPeriod[state.period].t10} or below`;
   // Minimal by design: a title, the key, and one quiet line. How to read it, the scoring-system note and
   // the small-ward rule sit behind the ⓘ; a text description is one click away.
   const el = $('legend');
@@ -440,16 +443,16 @@ function renderLegend() {
   if (level === 'city') {
     const rl = (r) => (r.cls === 0 ? `under ${pct(r.to)}` : r.to == null ? `${pct(r.from)} or more` : `${pct(r.from)}–${pct(r.to)}`);
     const cityCls = ch.classOf(ch.city);
-    body = `${head('Buildings in the lowest 10%', 'map-wards', 'How to read the ward map')}
-      <ol class="ch-scale">${[...ch.ranges].reverse().map((r) => `<li><span class="ch-sw" style="background:var(--ch-${r.cls})"></span><span>${rl(r)}</span>${r.cls === cityCls ? `<span class="ch-city">Toronto ${pct(ch.city)}</span>` : ''}</li>`).join('')}</ol>`;
+    body = `${head(`Buildings scoring ${pm.t10} or below`, 'map-wards', 'How to read the ward map')}
+      <ol class="ch-scale">${[...ch.ranges].reverse().map((r) => `<li><span class="ch-sw" style="background:var(--ch-${r.cls})"></span><span>${rl(r)}</span>${r.cls === cityCls ? `<span class="ch-city">Toronto ${pct(ch.city)}</span>` : ''}</li>`).join('')}</ol>${ch.rows.some((d) => d.n < SMALL_WARD) ? `<p class="ch-small"><span class="small-key" aria-hidden="true"></span> Striped: under ${SMALL_WARD} buildings</p>` : ''}`;
   } else if (level === 'area') {
     body = `${head('Groups of buildings', 'map-areas', 'How to read the groups')}
       <p class="cl-key"><span class="cl-disc" style="--d:28px;--p:0.25" aria-hidden="true"><b>12</b></span>
-        <span>Buildings in the group. <span class="red-ink">Red</span>: share in the lowest 10%.</span></p>`;
+        <span>Buildings in the group. <span class="red-ink">Red</span>: share scoring ${pm.t10} or below.</span></p>`;
   } else {
     const key = (v, label, r) => `<li><span class="dot-key" style="--k:var(${v});--r:${r}px"></span>${label}</li>`;
     body = `${head('Latest score', 'map-buildings', 'How to read the building marks')}
-      <ul class="dot-keys">${key('--low-10', `${pm.t10} or below <small>lowest 10%</small>`, 11)}${key('--low-25', `${pm.t10 + 1}–${pm.t25}`, 9)}${state.mapShow === 'all' ? key('--dot', `Above ${pm.t25}`, 7) : ''}</ul>`;
+      <ul class="dot-keys">${key('--low-10', `${pm.t10} or below`, 11)}${key('--low-25', `${pm.t10 + 1}–${pm.t25}`, 9)}${state.mapShow === 'all' ? key('--dot', `Above ${pm.t25}`, 7) : ''}</ul>`;
   }
   el.innerHTML = `${body}<p class="legend-foot"><span>${esc(pm.P.label)} system</span>
     <button type="button" class="link-btn" id="describe-btn" aria-expanded="false" aria-controls="describe-text">Describe</button></p>
@@ -469,7 +472,7 @@ function renderSummary() {
   else {
     const v = Atlas.buildingsInView();
     const low = v.filter((r) => r.score <= M.byPeriod[state.period].t10).length;
-    s = `${level === 'area' ? 'Showing groups of nearby buildings' : 'Showing individual buildings'}: ${fmt.n(v.length)} in view, ${fmt.n(low)} of them in the lowest 10%.`;
+    s = `${level === 'area' ? 'Showing groups of nearby buildings' : 'Showing individual buildings'}: ${fmt.n(v.length)} in view, ${fmt.n(low)} of them scoring ${M.byPeriod[state.period].t10} or below.`;
   }
   if (s !== lastSummary) { $('map-summary').textContent = s; lastSummary = s; }
 }
@@ -581,8 +584,8 @@ function circleAt(pt) {
 }
 const STORY_FADE = 240; // ms: the story's crossfades between stage views
 // the story's move into a building (chapter 4): flight down to it, a beat on arrival, then the X-Ray opens out of it
-const STORY_FLIGHT = 1800, STORY_HOLD = 250, STORY_REVEAL = 800;
-const STORY_MAP_FLIGHT = 1300; // ms: the story's unhurried camera moves between the city and a ward
+const STORY_FLIGHT = 900, STORY_HOLD = 100, STORY_REVEAL = 450;
+const STORY_MAP_FLIGHT = 800; // ms: the story's unhurried camera moves between the city and a ward
 function stopReveal() {
   for (const el of [$('depth'), $('map-wrap'), ...$('depth-body').querySelectorAll('.view')]) el.getAnimations().forEach((a) => { if (a.id === 'reveal') a.cancel(); });
 }
@@ -1124,7 +1127,7 @@ const app = {
         openDepth(depth, null, done, { reveal: STORY_REVEAL });
       };
       frame(via, { duration: STORY_FLIGHT / 1000 }).then(() => Atlas.whenSettled()).then(() => setTimeout(open, STORY_HOLD));
-      setTimeout(open, STORY_FLIGHT + STORY_HOLD + 1200);
+      setTimeout(open, STORY_FLIGHT + STORY_HOLD + 500);
       return;
     }
     openDepth(depth, null, done);
