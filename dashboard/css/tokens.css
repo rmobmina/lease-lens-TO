@@ -44,11 +44,12 @@ Charts never rely on red vs blue alone (position, size,
   --grid: #E6EBF2;
   --axis: #B6C0CF;
 
-  --accent: var(--civic-blue);           /* interaction + selection */
-  --accent-ink: var(--civic-white);
-  --accent-soft: #E7EEFC;
-  --accent-strong: var(--brand-navy);   /* primary actions: navy, royal blue on hover */
-  --focus: var(--civic-blue);
+  /* buttons, links, tabs and focus are ink, never blue or red: blue means a higher rating, red a lower one */
+  --accent: var(--ink);
+  --accent-ink: var(--surface);
+  --accent-soft: #ECEFF4;
+  --accent-strong: var(--ink);
+  --focus: var(--ink);
   --select: var(--ink);                  /* the selected ward, building, row or category */
   --select-ink: var(--surface);
   --warn: var(--civic-red-ink);
@@ -67,8 +68,9 @@ Charts never rely on red vs blue alone (position, size,
   --ch-0: #7E97CE; --ch-1: #C2CFE9; --ch-2: #E1E6EE; --ch-3: #F2A79E; --ch-4: #D63C36; --ch-none: #F2F5FA;
   --ward-line: #3A4A6B;
 
-  /* item ratings 3 → 0: one red ramp, light → dark, so order reads without hue */
-  --fp-3: #E1E6EE; --fp-2: #F4B8B1; --fp-1: #D9473F; --fp-0: #8E1B22; --fp-on-low: #FFFFFF;
+  /* item ratings 3 → 0: blue for the higher two, red for the lower two, darkest at the ends, so 2 and 3 differ in
+     lightness as well as 1 and 0 (red / blue stays readable with deuteranopia and protanopia) */
+  --fp-3: #2557C4; --fp-2: #A9C1EE; --fp-1: #E0605A; --fp-0: #8E1B22; --fp-on-low: #FFFFFF; --fp-on-top: #FFFFFF; --fp-on-mid: #101A2E;
 
   /* Compare buildings: ink and grey tell the buildings apart (A dark, B mid); red stays for low
      ratings only, so the bars of low-rated items are red on both sides and A / B is carried by position and label */
@@ -99,9 +101,9 @@ Charts never rely on red vs blue alone (position, size,
   --atlas-shore: rgba(11, 31, 77, 0.34);
   --atlas-line: rgba(11, 31, 77, 0.46);
   --atlas-fill: var(--civic-white);
-  --atlas-rental: var(--brand-blue);
-  --atlas-rental-fill: #DCE6FB;
-  --atlas-rental-hover: #B2C8F5;
+  --atlas-rental: var(--ink-2);
+  --atlas-rental-fill: #E1E6EE;
+  --atlas-rental-hover: #C3CBD8;
   --atlas-label: var(--brand-navy);
 
   /* ---- type: one family ------------------------------------------------------------------
@@ -206,9 +208,9 @@ Charts never rely on red vs blue alone (position, size,
     --home-ink: var(--ink); --home-sub: var(--muted); --home-rule: var(--line); --home-contour: #8FB1FF; --home-contour-strength: 0.1;
     --bg: #071330; --surface: #0C1B3D; --surface-2: #11244D; --surface-muted: var(--surface-2); --ink: #EEF2FA; --ink-2: #C3CDE0; --muted: #94A2BC;
     --line: rgba(176, 200, 255, 0.16); --grid: #1A2D58; --axis: rgba(176, 200, 255, 0.30);
-    --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
+    --accent: #EEF2FA; --accent-ink: #071330; --accent-soft: #243150; --accent-strong: #EEF2FA; --focus: #EEF2FA; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
     --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
-    --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
+    --fp-3: #8FB1FF; --fp-2: #3B5A9C; --fp-1: #C4463F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --fp-on-top: #071330; --fp-on-mid: #EEF2FA; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
     --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
     --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
     --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;
@@ -221,7 +223,7 @@ Charts never rely on red vs blue alone (position, size,
     --xr-runner: #6A645A; --xr-unit-door: #7E6B55; --xr-light: #FFF6DE; --xr-panel: #7B828B; --xr-duct: #8C9097; --xr-pipe: #6F7B89;
     --xr-bin: #3D434A; --xr-bin-alt: #4C5B6E; --xr-car-body: #7A8089; --xr-tire: #1B1E22; --xr-board: #C9C6BF; --xr-cut-line: #E4E7EB; --xr-leader: #9AA1AA;
     --atlas-bg: #071330; --atlas-road: rgba(190, 210, 255, 0.30); --atlas-shore: rgba(176, 200, 255, 0.36); --atlas-line: rgba(190, 210, 255, 0.46);
-    --atlas-fill: #071330; --atlas-rental: #FFFFFF; --atlas-rental-fill: #1E3F8C; --atlas-rental-hover: #2F58B8; --atlas-label: #E8EEFA;
+    --atlas-fill: #071330; --atlas-rental: #FFFFFF; --atlas-rental-fill: #3A4560; --atlas-rental-hover: #56627E; --atlas-label: #E8EEFA;
     --ch-0: #4C74D0; --ch-1: #263F78; --ch-2: #3A4256; --ch-3: #8A3F3A; --ch-4: #E0544C; --ch-none: #142449; --ward-line: #9FB2D8; --map-tiles: grayscale(1) invert(1) contrast(0.74) brightness(0.78) sepia(0.4) hue-rotate(186deg) saturate(2.4);
     --shadow-pop: 0 8px 28px rgba(2, 8, 24, 0.55); --shadow-float: 0 1px 2px rgba(2, 8, 24, 0.45), 0 6px 18px rgba(2, 8, 24, 0.4);
   }
@@ -232,9 +234,9 @@ Charts never rely on red vs blue alone (position, size,
   --home-ink: var(--ink); --home-sub: var(--muted); --home-rule: var(--line); --home-contour: #8FB1FF; --home-contour-strength: 0.1;
   --bg: #071330; --surface: #0C1B3D; --surface-2: #11244D; --surface-muted: var(--surface-2); --ink: #EEF2FA; --ink-2: #C3CDE0; --muted: #94A2BC;
   --line: rgba(176, 200, 255, 0.16); --grid: #1A2D58; --axis: rgba(176, 200, 255, 0.30);
-  --accent: #8FB1FF; --accent-ink: #071330; --accent-soft: #17306A; --accent-strong: #8FB1FF; --focus: #8FB1FF; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
+  --accent: #EEF2FA; --accent-ink: #071330; --accent-soft: #243150; --accent-strong: #EEF2FA; --focus: #EEF2FA; --warn: #FF7A7A; --select: #FFD166; --select-ink: #071330;
   --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
-  --fp-3: #22345E; --fp-2: #7A3A36; --fp-1: #E0574F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
+  --fp-3: #8FB1FF; --fp-2: #3B5A9C; --fp-1: #C4463F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --fp-on-top: #071330; --fp-on-mid: #EEF2FA; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
   --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
   --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
   --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;
@@ -247,7 +249,7 @@ Charts never rely on red vs blue alone (position, size,
   --xr-runner: #6A645A; --xr-unit-door: #7E6B55; --xr-light: #FFF6DE; --xr-panel: #7B828B; --xr-duct: #8C9097; --xr-pipe: #6F7B89;
   --xr-bin: #3D434A; --xr-bin-alt: #4C5B6E; --xr-car-body: #7A8089; --xr-tire: #1B1E22; --xr-board: #C9C6BF; --xr-cut-line: #E4E7EB; --xr-leader: #9AA1AA;
   --atlas-bg: #071330; --atlas-road: rgba(190, 210, 255, 0.30); --atlas-shore: rgba(176, 200, 255, 0.36); --atlas-line: rgba(190, 210, 255, 0.46);
-  --atlas-fill: #071330; --atlas-rental: #FFFFFF; --atlas-rental-fill: #1E3F8C; --atlas-rental-hover: #2F58B8; --atlas-label: #E8EEFA;
+  --atlas-fill: #071330; --atlas-rental: #FFFFFF; --atlas-rental-fill: #3A4560; --atlas-rental-hover: #56627E; --atlas-label: #E8EEFA;
   --ch-0: #4C74D0; --ch-1: #263F78; --ch-2: #3A4256; --ch-3: #8A3F3A; --ch-4: #E0544C; --ch-none: #142449; --ward-line: #9FB2D8; --map-tiles: grayscale(1) invert(1) contrast(0.74) brightness(0.78) sepia(0.4) hue-rotate(186deg) saturate(2.4);
   --shadow-pop: 0 8px 28px rgba(2, 8, 24, 0.55); --shadow-float: 0 1px 2px rgba(2, 8, 24, 0.45), 0 6px 18px rgba(2, 8, 24, 0.4);
 }
@@ -269,10 +271,10 @@ Charts never rely on red vs blue alone (position, size,
 :root[data-contrast="high"] {
   --ink: #000814; --ink-2: #1A2438; --muted: #2E384C;
   --line: #7C889D; --border-control: #4A556B; --axis: #5A6579; --grid: #C2CADA;
-  --accent: #1747B8; --accent-strong: #0B1F4D; --focus: #1747B8; --accent-soft: #DCE6FB;
+  --accent: var(--ink); --accent-strong: var(--ink); --focus: var(--ink); --accent-soft: #E3E7EE;
   --low-25: #D46060; --dot: #6B7588; --flat: #7A8599; --chart-neutral: #7D899E;
   --ch-none: #E4E8EF; --ward-line: #0B1F4D;
-  --fp-3: #C9D0DC; --xr-ok: #BDBDBD; --xr-none: #8E939B;
+  --fp-3: #1A4AB0; --xr-ok: #BDBDBD; --xr-none: #8E939B;
   --focus-ring: 3px solid var(--focus);
   --home-ink: var(--ink); --home-sub: var(--muted); --home-rule: var(--line);
 }
@@ -281,20 +283,20 @@ Charts never rely on red vs blue alone (position, size,
     --bg: #030A1C; --surface: #061331; --surface-2: #0C1D45; --surface-muted: var(--surface-2);
     --ink: #FFFFFF; --ink-2: #E3E9F5; --muted: #C9D3E6;
     --line: rgba(190, 210, 255, 0.45); --border-control: rgba(190, 210, 255, 0.7); --axis: rgba(190, 210, 255, 0.65); --grid: #2A4378;
-    --accent: #ADC6FF; --accent-strong: #ADC6FF; --focus: #ADC6FF; --accent-soft: #1D3A7E;
+    --accent: #FFFFFF; --accent-strong: #FFFFFF; --focus: #FFFFFF; --accent-soft: #26324A;
     --low-25: #B05252; --dot: #8D9CBB; --flat: #7487AE; --chart-neutral: #6A80B0;
     --ch-none: #0E1C3F; --ward-line: #D5E0F5;
-    --fp-3: #34497A; --xr-ok: #6A707C; --xr-none: #80868F;
+    --fp-3: #ADC6FF; --xr-ok: #6A707C; --xr-none: #80868F;
   }
 }
 :root[data-contrast="high"][data-theme="dark"] {
   --bg: #030A1C; --surface: #061331; --surface-2: #0C1D45; --surface-muted: var(--surface-2);
   --ink: #FFFFFF; --ink-2: #E3E9F5; --muted: #C9D3E6;
   --line: rgba(190, 210, 255, 0.45); --border-control: rgba(190, 210, 255, 0.7); --axis: rgba(190, 210, 255, 0.65); --grid: #2A4378;
-  --accent: #ADC6FF; --accent-strong: #ADC6FF; --focus: #ADC6FF; --accent-soft: #1D3A7E;
+  --accent: #FFFFFF; --accent-strong: #FFFFFF; --focus: #FFFFFF; --accent-soft: #26324A;
   --low-25: #B05252; --dot: #8D9CBB; --flat: #7487AE; --chart-neutral: #6A80B0;
   --ch-none: #0E1C3F; --ward-line: #D5E0F5;
-  --fp-3: #34497A; --xr-ok: #6A707C; --xr-none: #80868F;
+  --fp-3: #ADC6FF; --xr-ok: #6A707C; --xr-none: #80868F;
 }
 :root[data-contrast="high"] a:not(.btn):not(.wordmark):not(.skip-link) { text-decoration: underline; }
 

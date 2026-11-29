@@ -297,13 +297,6 @@
               <p class="lens-method"><button type="button" class="info-link" data-info="lens-method" data-info-from="q3-method" aria-label="How to read this chart">How to read this</button></p><div id="q3-method" class="info-source" hidden></div>
             </section>
 
-            <section class="lens-view" data-lens="slopes" hidden>
-              <p class="view-intro">Each building's most recent re-inspection, from its previous score to its latest. Buildings that rose and fell are drawn apart. <button type="button" class="info-btn" data-info="reinspection" aria-label="What a re-inspection is">i</button></p>
-              <div id="slope-chart" class="chart"></div>
-              <div class="finding" id="q6-takeaway"></div>
-              <p class="lens-method"><button type="button" class="info-link" data-info="lens-method" data-info-from="q6-method" aria-label="How to read this chart">How to read this</button></p><div id="q6-method" class="info-source" hidden></div>
-            </section>
-
             <section class="lens-view" data-lens="movers" hidden>
               <p class="view-intro">The largest rises and drops between consecutive evaluations. Select one to find it on the map. <button type="button" class="info-btn" data-info="movers" aria-label="How movers are chosen">i</button></p>
               <fieldset class="seg seg-sm" id="movers-dir">
@@ -485,6 +478,7 @@
                   <div class="xr-tabs" role="tablist" aria-label="Comparison views">
                     <button type="button" role="tab" id="fp-tab-profile" aria-controls="fp-panel-profile" data-fp-tab="profile">By category</button>
                     <button type="button" role="tab" id="fp-tab-items" aria-controls="fp-panel-items" data-fp-tab="items">Every item</button>
+                    <button type="button" role="tab" id="fp-tab-changes" aria-controls="fp-panel-changes" data-fp-tab="changes">Score changes</button>
                     <button type="button" role="tab" id="fp-tab-city" aria-controls="fp-panel-city" data-fp-tab="city">All of Toronto</button>
                   </div>
                   <button type="button" class="bx-method-btn fp-legend-btn" id="fp-legend-btn" aria-expanded="false" aria-controls="fp-legend">Item ratings <span aria-hidden="true">▾</span></button>
@@ -526,6 +520,14 @@
                     <div class="fp-pager" id="fp-items-pager"></div>
                     <p class="visually-hidden" id="fp-live" aria-live="polite"></p>
                   </div>
+                  <div class="fp-panel" role="tabpanel" id="fp-panel-changes" aria-labelledby="fp-tab-changes" hidden>
+                    <!-- each building's previous score to its latest (fp-glance.js renderChange) -->
+                    <section class="fp-g-card fp-change-card">
+                      <h2 class="fp-g-title">How each building’s score changed at its last re-inspection</h2>
+                      <div class="fp-g-chart fp-change-chart" id="fp-change-chart"></div>
+                      <p class="fp-g-note" id="fp-change-note"></p>
+                    </section>
+                  </div>
                   <div class="fp-panel" role="tabpanel" id="fp-panel-city" aria-labelledby="fp-tab-city" hidden>
                     <section class="fp-city" aria-labelledby="fp-city-title">
                       <h2 id="fp-city-title" class="fp-h2">The same items, for every building in Toronto</h2>
@@ -535,6 +537,7 @@
                         <summary>How to read this, and more findings</summary>
                         <p class="fp-city-sub" id="fp-city-sub">One column per item, in the same order. Colours show the share of buildings at each rating, lowest marks at the bottom. Select a column, or tab to the chart and use the arrow keys, for its item and shares.</p>
                         <div class="fp-city-notes" id="fp-city-notes"></div>
+                        <button type="button" class="fp-city-back" id="fp-city-back">See less</button>
                       </details>
                     </section>
                   </div>

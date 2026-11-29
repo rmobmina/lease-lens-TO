@@ -25,7 +25,7 @@ import { itemLabel } from '../model.js';
 import { itemStats, buildingProfile, eraProfile, pairRows, rowMatches, pairObservation, sameScorePairs, sameScoreMatch, scoreOptions, cityFindings, SCALES, UNCOMMON_SHARE, FP_GROUPS } from '../fingerprint-model.js';
 import { tip, pct, fmt, esc, titleCase, formatDate, cssVar, anchorEvent } from '../ui.js';
 import { renderProfile } from './fp-profile.js';
-import { renderGlance } from './fp-glance.js';
+import { renderGlance, renderChange } from './fp-glance.js';
 import { fitRows, areaPicker } from './fp-fit.js';
 import { rowsHtml, colHead, bindItemTips } from './fp-rows.js';
 import { reducedMotion } from '../motion.js';
@@ -40,7 +40,7 @@ let searchCache = { key: null, list: [] };
 let wired = false;
 // One view at a time (By category · Every item · All of Toronto), swapped in place so the page fits the
 // window. Charts measure the panel they are drawn in, so the shown panel is redrawn when it changes.
-const TABS = ['profile', 'items', 'city'];
+const TABS = ['profile', 'items', 'changes', 'city'];
 let tab = 'profile';
 let last = null;
 let shown = null; // the pair on screen, for the address suggestions
@@ -145,6 +145,7 @@ export function renderFingerprint(ctx, M, state) {
   } else $('fp-matrix').innerHTML = '';
   renderTable(pa, pb);
   lastGlance = ready && !story ? { pa, pb, scores: layoutCache.scores, era: pm.era } : null;
+  lastChange = ready ? { pa, pb, M } : null;
   if (!lastGlance) $('fp-glance').hidden = true;
 
   // ---- Toronto overview (or the ward's, labelled as such) ------------------------------
@@ -167,6 +168,7 @@ export function renderFingerprint(ctx, M, state) {
 function fitShown() {
   const story = document.body.classList.contains('is-story');
   if (tab === 'profile' && lastGlance) renderGlance($('fp-glance'), lastGlance.pa, lastGlance.pb, lastGlance);
+  if (tab === 'changes') renderChange($('fp-change-chart'), $('fp-change-note'), lastChange?.pa, lastChange?.pb, lastChange?.M);
   if (tab === 'profile' || story) {
     const rows = [...$('fp-profile').querySelectorAll('.pf-row')];
     profileFirst = fitRows({ box: $('fp-profile-fit'), rows, pager: $('fp-profile-pager'), first: profileFirst, label: 'areas', enabled: !story,
@@ -188,6 +190,7 @@ function keepPagerFocus(pager, dir) {
 // area at a time, so the columns keep their room.
 let lastCity = null;
 let lastGlance = null;   // the pair at a glance, redrawn with the panel
+let lastChange = null;   // the pair's score changes, redrawn with their tab
 const CITY_MIN_CELL = 12;
 // The strips under the city's columns: one per building of the pair scored in the current system, labelled with a
 // short form of its address; the labels' width (measured in the page's own font) sets the gutter on the left.
@@ -303,6 +306,19 @@ function wire(ctx) {
   $('fp-goto-cur').addEventListener('click', () => ctx.setPeriod('cur'));
   // tabs: click, and arrow keys / Home / End between them (the APG tabs pattern, automatic activation)
   for (const t of TABS) $(`fp-tab-${t}`).addEventListener('click', () => showTab(t));
+  // the findings open under the chart: the chart keeps its height and the page scrolls; "See less" closes them
+  const more = $('fp-city-more');
+  more.querySelector('summary').addEventListener('click', () => {
+    if (!more.open) $('fp-city-chart').style.setProperty('--fp-city-h', `${Math.max(240, $('fp-city-chart').clientHeight)}px`);
+  });
+  more.addEventListener('toggle', () => {
+    if (more.open) requestAnimationFrame(() => $('fp-city-sub').scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' }));
+  });
+  $('fp-city-back').addEventListener('click', () => {
+    more.open = false;
+    more.querySelector('summary').focus({ preventScroll: true });
+    more.querySelector('summary').scrollIntoView({ block: 'nearest' });
+  });
   $('fp-tab-profile').parentElement.addEventListener('keydown', (e) => {
     const i = TABS.indexOf(tab);
     const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
@@ -377,7 +393,7 @@ function observation(pa, pb) {
   const score = pa.rec.score;
   // With equal scores and nothing rated low on one side, say where that building's missing points went.
   const lost = score < 100 && o.kind !== 'systems' && o.kind !== 'scores'
-    ? [pa, pb].filter((p) => p.era === 'cur' && !p.low.length && p.belowTop).map((p) => ` ${name(p)} had nothing rated 0 or 1: it lost its points on ${p.belowTop} item${p.belowTop === 1 ? '' : 's'} rated 2, one below the top mark.`).join('') : '';
+    ? [pa, pb].filter((p) => p.era === 'cur' && !p.low.length && p.belowTop).map((p) => ` ${name(p)} had nothing rated 0 or 1: it lost its points on ${p.belowTop} item${p.belowTop === 1 ? '' : 's'} rated 2, one below the highest rating.`).join('') : '';
   if (o.kind === 'systems') return `${name(pa)} was scored under the ${sysName(pa.rec)} system and ${name(pb)} under the ${sysName(pb.rec)} system. The two rated different items on different scales, so their scores and ratings can’t be compared directly; each building’s items are listed side by side.`;
   if (o.kind === 'scores') {
     const hi = P[o.hi], lo = P[o.hi === 'a' ? 'b' : 'a'];
@@ -616,7 +632,7 @@ function renderLegend(pa, pb) {
   const chip = (cls, v, label) => `<span class="key"><span class="fp-r-num ${cls}">${v}</span>${label}</span>`;
   const miss = (cls, word, label) => `<span class="key"><span class="fp-r-miss is-${cls}">${word}</span>${label}</span>`;
   $('fp-legend').innerHTML = `
-    ${chip('r-top', 3, 'top mark')}${chip('r-mid', 2, '')}${chip('r-low', 1, 'low')}${chip('r-lowest', 0, 'lowest (a real rating)')}
+    <span class="key">Item ratings, highest to lowest:</span>${chip('r-top', 3, '')}${chip('r-mid', 2, '')}${chip('r-low', 1, '')}${chip('r-lowest', 0, '')}<span class="key">0 or 1 counts as low.</span>
     ${two ? '<span class="key">The 2017 – 2023 system rated 1 to 5; 1 or 2 counts as low there.</span>' : ''}
     ${miss('na', 'N/A', 'doesn’t apply; not counted')}${miss('blank', 'No rating recorded', '')}${two ? miss('absent', 'Not in this scoring system', '') : ''}`;
 }
@@ -634,7 +650,7 @@ function renderMethod(pm, layout) {
   $('fp-method').innerHTML = `<ul>
     <li><b>Source.</b> City of Toronto Open Data, <a href="https://open.toronto.ca/dataset/apartment-building-evaluation/" target="_blank" rel="noopener">Apartment Building Evaluations</a>, 2023–current file (RentSafeTO), and the 2017–2023 file for buildings evaluated only then. Current evaluations from ${formatDate(pm.dates[0])} to ${formatDate(pm.dates[1])}.</li>
     <li><b>One building, one inspection.</b> Each building is shown with its most recent evaluation. Earlier inspections are not averaged in. ${fmt.n(pm.latest.length)} buildings in the current system.</li>
-    <li><b>Ratings.</b> Inspectors rate up to ${nItems} items from 0 to 3. The data doesn't publish a word for each value, so we show the number. 3 is the top mark: the overall score rises with the average item rating. We call 0 or 1 a <b>low rating</b>. A 0 is a real rating, never a missing one. We never call an item “failed”.</li>
+    <li><b>Ratings.</b> Inspectors rate up to ${nItems} items from 0 to 3. The data doesn't publish a word for each value, so we show the number. 3 is the highest: the overall score rises with the average item rating. We call 0 or 1 a <b>low rating</b>. We never call an item “failed”.</li>
     <li><b>Missing is not a problem.</b> N/A means the item doesn't apply (no pool, no elevator); “No rating recorded” means the cell is empty. Neither is counted, in the shares or their denominators. The City's own “areas evaluated” count matches the number of items that are not N/A.</li>
     <li><b>Matching items.</b> Items are matched by the City's item name, so each item keeps one row. “Rated differently” needs a real rating on both sides from the same scoring system.</li>
     <li><b>Two scoring systems.</b> The 2017–2023 system rated 20 different items from 1 to 5 (1 or 2 counts as low). Only one item name (graffiti) appears in both, on different scales. A building evaluated only then can be set beside a current one: its items are listed in the same five categories, marked “Not in this scoring system” on the other side, and no score or rating is compared across the two.</li>

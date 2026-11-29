@@ -36,7 +36,7 @@ export function renderProfile(box, pa, pb, { onArea } = {}) {
   };
 
   box.innerHTML = `<table class="pf"><colgroup><col /><col class="pf-col-area" /><col /></colgroup>
-    <caption class="pf-cap visually-hidden">Each bar is a category’s rated items by mark, worst at the centre (${twoSystems ? 'each building on its own system’s scale' : '0, 1, 2, then the top mark 3'}). N/A and missing ratings are left out. Select a category for its items.</caption>
+    <caption class="pf-cap visually-hidden">Each bar is a category’s rated items by mark, worst at the centre (${twoSystems ? 'each building on its own system’s scale' : '0, 1, 2, then 3, the highest'}). N/A and missing ratings are left out. Select a category for its items.</caption>
     <thead><tr>
       <th scope="col" class="pf-h" data-slot="a"><span class="pf-key">${name(pa)}</span></th>
       <th scope="col" class="pf-h-area">Inspection category</th>

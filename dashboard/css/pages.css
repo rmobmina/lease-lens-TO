@@ -11,12 +11,14 @@ body[data-depth="compare"]:not(.is-story) .depth-body,
 body[data-depth="page"] .depth-body { flex: 1; min-height: 0; display: flex; }
 body:not(.is-story) .fp-view:not([hidden]),
 .depth .page-view:not([hidden]) { flex: 1; min-height: 0; min-width: 0; display: flex; padding: var(--space-5) var(--space-6); overflow: auto; }
-/* Compare never scrolls: its rows are paged to the space that is left (fp-fit.js), at every width */
-body:not(.is-story) .fp-view:not([hidden]) { overflow: hidden; }
+/* Compare fills the window and pages its rows to the space that is left (fp-fit.js). Below --fp-min-h of room the
+   page keeps that height and scrolls as a whole, so nothing is squeezed out of view on a short window. */
+:root { --fp-min-h: 640px; }
+body:not(.is-story) .fp-view:not([hidden]) { overflow-x: hidden; overflow-y: auto; }
 .depth .page-view:not([hidden]) > .page { flex: 1; width: 100%; height: 100%; min-height: var(--bx-min-h); margin: 0 auto; padding: 0; }
 
 /* ---- Compare ------------------------------------------------------------------------------------------------ */
-body:not(.is-story) .fp-view > .fp-wrap { flex: 1; width: 100%; max-width: 1360px; height: 100%; min-height: 0; margin: 0 auto; display: flex; flex-direction: column; }
+body:not(.is-story) .fp-view > .fp-wrap { flex: 1; width: 100%; max-width: 1360px; height: 100%; min-height: var(--fp-min-h); margin: 0 auto; display: flex; flex-direction: column; }
 body:not(.is-story) .fp-intro { flex: none; max-width: none; margin: 0; }
 body:not(.is-story) .fp-intro { margin-bottom: var(--space-3); }
 body:not(.is-story) .fp-intro h1 { font-size: clamp(24px, 2vw, 30px); line-height: var(--leading-tight); }
@@ -53,13 +55,16 @@ body:not(.is-story) .fp-city { flex: 1; min-height: 0; display: flex; flex-direc
 body:not(.is-story) .fp-city .fp-h2 { flex: none; font-size: var(--text-lg); }
 body:not(.is-story) .fp-city .fp-area-pick { flex: none; margin-top: var(--space-2); }
 body:not(.is-story) .fp-city-chart { flex: 1; min-height: 0; margin-top: var(--space-2); overflow: hidden; }
-/* longer context behind a disclosure; opened, it takes the chart's place rather than pushing it off-screen */
+/* longer context behind a disclosure; opened, it sits under the chart and the page scrolls to it. The chart keeps the
+   height it had (--fp-city-h, set when it opens), so both can be read together. "See less" closes it. */
 .fp-city-more { flex: none; margin-top: var(--space-2); font-size: var(--text-sm); line-height: var(--leading-body); color: var(--ink-2); }
-.fp-city-more > summary { width: fit-content; min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: var(--weight-semibold); }
-.fp-city-more > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.fp-city-more[open] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.fp-city:has(.fp-city-more[open]) .fp-city-chart { flex: 0 0 0; height: 0; margin: 0; }
-.fp-city:has(.fp-city-more[open]) .fp-area-pick { display: none; }
+.fp-city-more > summary, .fp-city-back { width: fit-content; min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: var(--weight-semibold); }
+.fp-city-more > summary:focus-visible, .fp-city-back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.fp-city-more[open] > summary { display: none; }
+.fp-city-back { flex: none; margin-top: var(--space-3); padding: 0; border: 0; background: none; font: inherit; font-weight: var(--weight-semibold); }
+body:not(.is-story) .fp-view > .fp-wrap:has(.fp-city-more[open]) { height: auto; }
+body:not(.is-story) .fp-wrap:has(.fp-city-more[open]) :is(.fp-main, .fp-pair, .fp-panels, #fp-panel-city, .fp-city) { flex: none; }
+body:not(.is-story) .fp-city:has(.fp-city-more[open]) .fp-city-chart { flex: none; height: var(--fp-city-h, 360px); }
 .fp-city-more .fp-city-sub { margin: var(--space-2) 0 0; max-width: 90ch; }
 .fp-city-more .fp-city-notes { display: block; margin: 0; }
 .fp-city-more .fp-city-notes p { margin: var(--space-2) 0 0; max-width: 90ch; }
@@ -140,9 +145,15 @@ body.is-story .fp-panels { display: block; }
   .depth .page-view:not([hidden]) { display: block; overflow: visible; padding: var(--space-4) var(--space-4) var(--space-6); }
   .depth .page-view:not([hidden]) > .page { height: auto; min-height: 0; }
   body:not(.is-story) .fp-view:not([hidden]) { padding: var(--space-3) var(--space-4); }
-  /* last resort on a very small screen: the rows keep a readable minimum and the page scrolls, instead of clipping */
-  body:not(.is-story) .fp-view:not([hidden]) { overflow-y: auto; }
-  body:not(.is-story) .fp-fit { min-height: 9rem; }
+  /* one column: the page grows past the window and scrolls; each view keeps a readable height */
+  body:not(.is-story) .fp-view:not([hidden]) { display: block; }
+  body:not(.is-story) .fp-view > .fp-wrap { height: auto; min-height: 0; }
+  body:not(.is-story) .fp-main:not([hidden]), body:not(.is-story) .fp-pair:not([hidden]) { flex: none; }
+  .fp-panels { flex: none; }
+  body:not(.is-story) .fp-fit { min-height: 22rem; }
+  body:not(.is-story) .fp-matrix-scroll { min-height: 24rem; }
+  body:not(.is-story) #fp-panel-city .fp-city-chart { min-height: 22rem; }
+  .fp-change-chart { min-height: 18rem; }
   body:not(.is-story) .fp-city-chart { min-height: 5rem; }
   .depth .page.about { grid-template-columns: 1fr; gap: var(--space-6); }
   .help-grid { grid-template-columns: 1fr; gap: var(--space-5); }
@@ -165,7 +176,9 @@ body:not(.is-story) .fp-prof-main .fp-fit { flex: 1; }
 }
 @media (max-width: 900px) {
   .fp-prof-grid { grid-template-columns: minmax(0, 1fr); }
-  .fp-glance { display: none !important; }
+  /* the pair at a glance moves under the chart instead of disappearing */
+  .fp-glance { grid-template-rows: auto auto; }
+  .fp-glance .fp-g-chart { min-height: 9rem; }
   .fp-prof-main { padding: var(--space-2) var(--space-2) var(--space-1); }
   .fp-prof-main > .fp-g-title { display: none; }
   .fp-scorebar { width: 56px; }
