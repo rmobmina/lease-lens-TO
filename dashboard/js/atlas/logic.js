@@ -190,7 +190,7 @@ export function footprintLatLngs(entry, lat, lon) {
 // ---- address of the Explore view -----------------------------------------------------------------------
 // #/explore?at=<lat>,<lon>,<zoom>&ward=<code>&b=<RSN>&lens=<id>&sys=pre&show=low10
 // Only what differs from the defaults is written, so a plain #/explore is the city overview.
-export const LENS_IDS = ['distribution', 'wards', 'changes', 'age', 'problems', 'movers', 'slopes'];
+export const LENS_IDS = ['distribution', 'wards', 'changes', 'age', 'problems', 'movers'];
 export const SHOW_IDS = ['all', 'low25', 'low10'];
 
 export function encodeExplore(s) {

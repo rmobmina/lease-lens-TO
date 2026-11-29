@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as d3 from 'd3';
 import { loadData } from './load-data.mjs';
 
-let M, model, SL, cols, slopes, table, asks;
+let M, model, SL, cols, table, asks;
 before(async () => {
   globalThis.d3 = d3;
   globalThis.LLC ??= { fmt: { n: (v) => String(v) }, tip: {}, hash: () => 0 };   // ui.js reads these at import
@@ -15,7 +15,6 @@ before(async () => {
   SL = await import('../dashboard/js/shortlist.js');
   cols = await import('../dashboard/js/sections/shortlist-view.js');
   asks = await import('../dashboard/js/questions-model.js');
-  slopes = await import('../dashboard/js/sections/slopes.js');
   table = await import('../dashboard/js/components/building-table.js');
 });
 
@@ -93,28 +92,25 @@ test('building table: every column sorts both ways, not-recorded values last', (
   }
 });
 
-test('slope chart: one line per building, its most recent re-inspection, split by direction', () => {
-  const pairs = M.byPeriod.cur.pairs;
-  const lines = slopes.latestPairs(pairs);
-  assert.equal(lines.length, new Set(pairs.map((p) => p.rsn)).size, 'one line per building');
-  for (const p of lines) {
-    const latestOwn = d3.max(pairs.filter((q) => q.rsn === p.rsn), (q) => q.b.time);
-    assert.equal(p.b.time, latestOwn);
-    assert.equal(p.a.era, p.b.era, 'never across the 2023 change');
-    if (lines.indexOf(p) > 300) break;   // a sample is enough for the per-building check
-  }
-  const S = slopes.slopeSummary(pairs);
-  assert.equal(S.up.length + S.down.length + S.same.length, S.n);
-  assert.ok(S.up.every((p) => p.delta > 0) && S.down.every((p) => p.delta < 0));
-  assert.ok(S.upTypical.d > 0 && S.downTypical.d < 0);
-  assert.equal(S.bigDrops, S.down.filter((p) => p.delta <= -10).length);
+test('compare: a building’s last change is its two most recent evaluations in one scoring system', () => {
+  const pm = M.byPeriod.cur;
+  const rsn = pm.pairs.at(-1).rsn;
+  const c = model.lastChange(pm.recs, rsn);
+  const own = pm.recs.filter((r) => r.rsn === rsn).sort((a, b) => a.time - b.time);
+  assert.equal(c.latest, own.at(-1));
+  assert.equal(c.prev, own.at(-2));
+  assert.equal(c.delta, own.at(-1).score - own.at(-2).score);
+  assert.equal(c.prev.era, c.latest.era, 'never across the 2023 change');
+  const single = pm.latest.find((r) => pm.recs.filter((q) => q.rsn === r.rsn).length === 1);
+  if (single) { const s1 = model.lastChange(pm.recs, single.rsn); assert.equal(s1.prev, null); assert.equal(s1.delta, null); }
+  assert.equal(model.lastChange(pm.recs, 'no-such-building'), null);
 });
 
 test('every analysis view can be opened from a link (the address decoder knows every lens)', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('../dashboard/js/main.js', import.meta.url), 'utf8');
   const ids = [...src.slice(src.indexOf('const LENSES = ['), src.indexOf('];', src.indexOf('const LENSES = ['))).matchAll(/id: '([a-z]+)'/g)].map((m) => m[1]);
   const { LENS_IDS, decodeExplore } = await import('../dashboard/js/atlas/logic.js');
-  assert.ok(ids.includes('slopes'));
+  assert.ok(!ids.includes('slopes'), 'score changes moved into Compare buildings');
   for (const id of ids) {
     assert.ok(LENS_IDS.includes(id), `${id} is missing from LENS_IDS`);
     assert.equal(decodeExplore(`lens=${id}`).lens, id, `#/explore?lens=${id} opens it`);

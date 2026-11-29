@@ -71,6 +71,15 @@ export function reinspectionPairs(recs) {
   return out;
 }
 
+// One building's two most recent evaluations within one scoring system (never across the 2023 change), or just the
+// latest when it has only one: { prev, latest, delta }.
+export function lastChange(recs, rsn) {
+  const own = recs.filter((r) => r.rsn === rsn).sort((a, b) => a.time - b.time);
+  if (!own.length) return null;
+  const latest = own.at(-1), prev = own.length > 1 ? own.at(-2) : null;
+  return { prev, latest, delta: prev ? latest.score - prev.score : null };
+}
+
 function periodModel(all, era) {
   const inEra = all.filter((r) => r.era === era);
   const flagged = inEra.filter((r) => r.flags.some((f) => EXCLUDED_FLAGS.includes(f)));

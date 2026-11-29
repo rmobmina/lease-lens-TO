@@ -110,7 +110,7 @@ export const CHAPTERS = [
       const oneSided = !a.lows.length !== !b.lows.length;
       return [
         `Yes. ${addr(a.rec)} and ${addr(b.rec)}${where} both scored ${D.pair.score}.`,
-        `Notice the strong red, an item rated 0 or 1${oneSided ? `: it appears for ${a.lows.length ? 'the first' : 'the second'} building only` : ''}. Inspectors rated ${n(a)} low at the first and ${n(b)} at the second. The muted red shows items rated 2, just below the top mark.`,
+        `Notice the strong red, an item rated 0 or 1${oneSided ? `: it appears for ${a.lows.length ? 'the first' : 'the second'} building only` : ''}. Inspectors rated ${n(a)} low at the first and ${n(b)} at the second. Blue shows items rated 2 or 3; the stronger blue is 3, the highest.`,
         'The score can’t tell these two apart, but the inspection can.',
       ];
     },

@@ -451,7 +451,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-
   .lens-view:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .lens-view > * { flex: none; }
   .lens-view > .chart, .lens-view > .ward-block { flex: 1 1 0; min-height: 96px; }
-  .lens #age-chart, .lens #change-chart, .lens #slope-chart { height: auto; }
+  .lens #age-chart, .lens #change-chart { height: auto; }
   .lens .finding { margin-top: var(--space-3); }
   /* the ward ranking: as many 26 px rows as fit, a page at a time (map.js) */
   .lens .ward-block { display: flex; flex-direction: column; }
@@ -473,7 +473,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-
 .fp-search input { height: var(--control-h); }
 .fp-search .search-list { z-index: var(--z-popover); }
 
-/* ---- renter tools: Save (☆), the shortlist count, the outdated-score warning, the slope chart -------------------- */
+/* ---- renter tools: Save (☆), the shortlist count, the outdated-score warning -------------------- */
 /* the building's name with its ☆ Save beside it */
 .place-title-row { display: flex; align-items: flex-start; gap: var(--space-2); }
 .place-title-row h2 { flex: 1; min-width: 0; }
@@ -497,12 +497,5 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-
   color: var(--ink); background: var(--surface-2); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-sm); white-space: nowrap; vertical-align: 1px; }
 .stale-note { font-size: var(--text-sm); color: var(--ink-2); line-height: var(--leading-snug); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 3px solid var(--border-control); border-radius: var(--radius-sm); }
 
-/* slope chart (sections/slopes.js) */
-.slope-rail { stroke: var(--axis); stroke-width: 1; }
-.slope-lines { fill: none; stroke-width: 1; }
-.slope-typical { stroke-width: 3; stroke-linecap: round; }
-.slope-hl-line { stroke-width: 2.5; }
-.slope-title { font: var(--weight-bold) var(--chart-label) var(--font-ui); fill: var(--ink); }
-.lens #slope-chart { height: 340px; }
 
 .ch-small { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--ink-2); display: flex; align-items: center; gap: var(--space-2); }

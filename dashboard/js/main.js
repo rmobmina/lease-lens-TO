@@ -23,7 +23,6 @@ import { renderAge } from './sections/age.js';
 import { renderProblems } from './sections/problems.js';
 import { renderChanges } from './sections/changes.js';
 import { renderMovers } from './sections/movers.js';
-import { renderSlopes } from './sections/slopes.js';
 import { openShortlist } from './sections/shortlist-view.js';
 import * as Shortlist from './shortlist.js';
 import { renderPlace } from './sections/building.js';
@@ -53,7 +52,6 @@ const LENSES = [
   { id: 'age', label: 'Building age and score', scale: 'local', render: renderAge },
   { id: 'problems', label: 'Common inspection problems', scale: 'local', render: (ctx) => renderProblems(ctx, state.problems) },
   { id: 'movers', label: 'Biggest score changes', scale: 'local', render: (ctx) => renderMovers(ctx, state.movers) },
-  { id: 'slopes', label: 'Score changes, building by building', scale: 'local', render: (ctx) => renderSlopes(ctx) },
 ];
 const lensById = new Map(LENSES.map((l) => [l.id, l]));
 
@@ -733,7 +731,7 @@ function renderPick() {
       <div class="pick-body">
         ${r ? `<p class="pick-name"><span class="visually-hidden">Building ${L}: </span>${esc(titleCase(r.address))}</p>
           <p class="pick-meta">Score <b class="tnum">${r.score}</b> · ${esc(r.wardName)}</p>`
-          : `<p class="pick-name pick-empty"><span class="visually-hidden">Building ${L}: </span>${now ? 'Needs a building: select one now' : 'Needs a building'}</p>`}
+          : `<p class="pick-name pick-empty"><span class="visually-hidden">Building ${L}: </span>Select a building</p>`}
         ${r && now ? '<p class="pick-meta pick-now">Select a building to replace it</p>' : ''}
       </div>
       <div class="pick-btns">

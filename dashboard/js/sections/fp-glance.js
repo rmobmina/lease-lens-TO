@@ -8,14 +8,15 @@
 //
 // Both are drawn to the space the column has, and redrawn when it changes.
 
-import { esc, titleCase, fmt, pct, cssVar, tip, anchorEvent } from '../ui.js';
+import { esc, titleCase, fmt, pct, cssVar, tip, anchorEvent, signed, formatDate } from '../ui.js';
+import { lastChange } from '../model.js';
 import { stepCounts } from '../fingerprint-model.js';
 
 const STEPS = [
-  { key: 'top', label: 'Top mark', color: '--fp-3' },
-  { key: 'mid', label: 'Middle', color: '--fp-2' },
-  { key: 'low', label: 'Low', color: '--fp-1' },
-  { key: 'lowest', label: 'Lowest', color: '--fp-0' },
+  { key: 'top', cur: '3', pre: '5', color: '--fp-3' },
+  { key: 'mid', cur: '2', pre: '3–4', color: '--fp-2' },
+  { key: 'low', cur: '1', pre: '2', color: '--fp-1' },
+  { key: 'lowest', cur: '0', pre: '1', color: '--fp-0' },
 ];
 export function ratingMix(p) {
   return stepCounts(p.groups.flatMap((g) => g.items), p.scale);
@@ -104,23 +105,81 @@ function drawScores(box, pa, pb, scores, era) {
   svg.attr('aria-label', `Scores of Toronto’s ${fmt.n(sorted.length)} evaluated buildings. Half score between ${q1} and ${q3}. ${same ? `Both buildings scored ${pa.rec.score}, higher than ${better(pa.rec.score)} of buildings.` : on.map(([, p]) => `${titleCase(p.rec.address)} scored ${p.rec.score}, higher than ${better(p.rec.score)} of buildings.`).join(' ')}`);
 }
 
+// How their scores changed: each building's previous score (left) to its latest (right), within its own scoring
+// system. The line is blue if it rose and red if it fell (grey if unchanged), the site's one meaning for those colours;
+// ▲ / ▼ and the signed change in the note say the same without colour. The end dots carry the building's own colour.
+export function renderChange(box, note, pa, pb, M) {
+  if (!box) return;
+  box.innerHTML = '';
+  if (!pa || !pb) { if (note) note.innerHTML = ''; return; }
+  const rows = [['a', pa], ['b', pb]].map(([s, p]) => ({ s, p, c: lastChange(M.byPeriod[p.era].recs, p.rec.rsn) })).filter((d) => d.c);
+  const W = Math.max(260, box.clientWidth), H = Math.max(200, Math.min(520, box.clientHeight || 300));
+  const nameW = Math.min(240, W * 0.3);
+  const m = { t: 16, r: 46 + nameW, b: 26, l: 60 };
+  const xb0 = Math.min(W - m.r, m.l + 520);   // the right rail (a slope wider than this flattens); names sit beyond it
+  const vals = rows.flatMap((d) => [d.c.latest.score, d.c.prev?.score]).filter((v) => v != null);
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 3) / 5) * 5), hi = Math.min(100, Math.ceil((Math.max(...vals) + 3) / 5) * 5);
+  const y = d3.scaleLinear([lo, hi], [H - m.b, m.t]);
+  const xa = m.l, xb = xb0;
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img');
+  for (const [x, label] of [[xa, 'Previous'], [xb, 'Latest']]) {
+    svg.append('line').attr('class', 'fp-c-rail').attr('x1', x).attr('x2', x).attr('y1', m.t).attr('y2', H - m.b);
+    svg.append('text').attr('class', 'fp-g-tick').attr('x', x).attr('y', H - 6).attr('text-anchor', 'middle').text(`${label} score`);
+  }
+  // a light score grid, so a gap of a few points reads as a few points
+  for (const t of y.ticks(5)) {
+    svg.append('line').attr('class', 'fp-c-rail').attr('x1', xa).attr('x2', xb).attr('y1', y(t)).attr('y2', y(t)).attr('stroke-opacity', 0.35);
+    svg.append('text').attr('class', 'fp-c-date').attr('x', 4).attr('y', y(t)).attr('dy', '0.35em').text(t);
+  }
+  const dir = (d) => (d.c.delta > 0 ? 'up' : d.c.delta < 0 ? 'down' : 'same');
+  // the two buildings' numbers would overlap when their scores are close: nudge the second label away
+  const ends = { a: [], b: [] };
+  const place = (side, v) => { let py = y(v); for (const q of ends[side]) if (Math.abs(q - py) < 12) py = q + (py >= q ? 12 : -12); ends[side].push(py); return py; };
+  const tipHtml = (d) => `<div class="tt-title">${esc(titleCase(d.p.rec.address))}</div><dl>${d.c.prev ? `<dt>Previous</dt><dd><b>${d.c.prev.score}</b> · ${formatDate(d.c.prev.date)}</dd>` : ''}<dt>Latest</dt><dd><b>${d.c.latest.score}</b> · ${formatDate(d.c.latest.date)}</dd>${d.c.prev ? `<dt>Change</dt><dd><b>${signed(d.c.delta)}</b> points</dd>` : ''}</dl>`;
+  for (const d of rows) {
+    const g = svg.append('g').attr('class', `fp-c is-${d.s}`)
+      .on('mouseenter', (ev) => tip.show(tipHtml(d), ev)).on('mousemove', (ev) => tip.move(ev)).on('mouseleave', () => tip.hide());
+    if (d.c.prev) {
+      g.append('line').attr('class', `fp-c-line is-${dir(d)}`).attr('x1', xa).attr('x2', xb).attr('y1', y(d.c.prev.score)).attr('y2', y(d.c.latest.score));
+      g.append('line').attr('x1', xa).attr('x2', xb).attr('y1', y(d.c.prev.score)).attr('y2', y(d.c.latest.score)).attr('stroke', 'transparent').attr('stroke-width', 14);
+      g.append('circle').attr('class', `fp-c-dot is-${d.s}`).attr('cx', xa).attr('cy', y(d.c.prev.score)).attr('r', 5);
+      g.append('text').attr('class', 'fp-c-num').attr('x', xa - 9).attr('y', place('a', d.c.prev.score)).attr('dy', '0.35em').attr('text-anchor', 'end').text(d.c.prev.score);
+    }
+    g.append('circle').attr('class', `fp-c-dot is-${d.s}`).attr('cx', xb).attr('cy', y(d.c.latest.score)).attr('r', 5);
+    const ly = place('b', d.c.latest.score);
+    g.append('text').attr('class', 'fp-c-num').attr('x', xb + 9).attr('y', ly).attr('dy', '0.35em').attr('text-anchor', 'start').text(d.c.latest.score);
+    const label = titleCase(d.p.rec.address);
+    g.append('text').attr('class', 'fp-c-name').attr('x', xb + 36).attr('y', ly).attr('dy', '0.35em')
+      .text(label.length * 7.5 > nameW - 36 ? `${label.slice(0, Math.max(6, Math.floor((nameW - 36) / 7.5) - 1))}…` : label);
+  }
+  const name = (p) => esc(titleCase(p.rec.address));
+  const who = (s, p) => `<span class="fp-g-who is-${s}"><i aria-hidden="true"></i>${name(p)}</span>`;
+  const sentence = (d) => (d.c.prev
+    ? `${d.c.delta > 0 ? '▲' : d.c.delta < 0 ? '▼' : '='} <b>${d.c.prev.score} → ${d.c.latest.score}</b> (${d.c.delta ? `${signed(d.c.delta)}` : 'no change'}), ${formatDate(d.c.prev.date)} to ${formatDate(d.c.latest.date)}`
+    : `only one evaluation${d.p.era === 'pre' ? ' in the 2017 – 2023 system' : ''} so far: <b>${d.c.latest.score}</b>`);
+  if (!rows.length) { box.innerHTML = ''; }
+  if (note) note.innerHTML = rows.map((d) => `<span class="fp-g-line">${who(d.s, d.p)} ${sentence(d)}</span>`).join('')
+    + (pa.era !== pb.era ? '<span class="fp-g-line">Each change is within its own scoring system.</span>' : '');
+  svg.attr('aria-label', rows.map((d) => `${titleCase(d.p.rec.address)}: ${d.c.prev ? `${d.c.prev.score} to ${d.c.latest.score}, ${d.c.delta > 0 ? 'up' : d.c.delta < 0 ? 'down' : 'no change'} ${Math.abs(d.c.delta)} points` : `one evaluation, ${d.c.latest.score}`}.`).join(' '));
+}
+
 function drawMix(box, pa, pb) {
   if (!box) return;
   const rows = [['a', pa], ['b', pb]].map(([s, p]) => {
     const n = ratingMix(p), total = n.top + n.mid + n.low + n.lowest;
     const segs = STEPS.filter((st) => n[st.key]).map((st) => {
       const w = (n[st.key] / total) * 100;
-      const range = p.scale.max === 3 ? { top: '3', mid: '2', low: '1', lowest: '0' }[st.key] : { top: '5', mid: '3–4', low: '2', lowest: '1' }[st.key];
-      return `<span class="fp-mix-seg is-${st.key}" style="flex-grow:${n[st.key]}; background:${cssVar(st.color)}" data-tip="${esc(`${st.label} (${range} of ${p.scale.max}): ${n[st.key]} of ${total} items, ${pct(n[st.key] / total)}`)}">${w >= 9 ? `<span>${n[st.key]}</span>` : ''}</span>`;
+      const range = p.scale.max === 3 ? st.cur : st.pre;
+      return `<span class="fp-mix-seg is-${st.key}" style="flex-grow:${n[st.key]}; background:${cssVar(st.color)}" data-tip="${esc(`Rated ${range} of ${p.scale.max}: ${n[st.key]} of ${total} items, ${pct(n[st.key] / total)}`)}">${w >= 9 ? `<span>${n[st.key]}</span>` : ''}</span>`;
     }).join('');
     const low = n.low + n.lowest;
     return `<div class="fp-mix-row" data-slot="${s}">
       <div class="fp-mix-head"><span class="fp-g-who is-${s}"><i aria-hidden="true"></i>${esc(titleCase(p.rec.address))}</span><span class="fp-mix-val"><b>${low}</b> rated low</span></div>
-      <div class="fp-mix-bar" role="img" aria-label="${esc(titleCase(p.rec.address))}: ${STEPS.map((st) => `${n[st.key]} ${st.label.toLowerCase()}`).join(', ')}, of ${total} rated items">${total ? segs : '<span class="fp-mix-none">No rated items</span>'}</div>
+      <div class="fp-mix-bar" role="img" aria-label="${esc(titleCase(p.rec.address))}: ${STEPS.map((st) => `${n[st.key]} rated ${p.scale.max === 3 ? st.cur : st.pre}`).join(', ')}, of ${total} rated items">${total ? segs : '<span class="fp-mix-none">No rated items</span>'}</div>
     </div>`;
   }).join('');
   const scaleNote = pa.era !== pb.era ? '<span class="fp-mix-sys">Each on its own system’s scale.</span>' : '';
-  box.innerHTML = `${rows}<div class="fp-mix-key" aria-hidden="true">${STEPS.map((st) => `<span><i style="background:${cssVar(st.color)}"></i>${st.label}</span>`).join('')}</div>${scaleNote}`;
+  box.innerHTML = `${rows}<div class="fp-mix-key" aria-hidden="true"><span>Rated, highest to lowest:</span>${STEPS.map((st) => `<span><i style="background:${cssVar(st.color)}"></i>${pa.era === 'cur' || pb.era === 'cur' ? st.cur : st.pre}${pa.era !== pb.era ? ` / ${st.pre}` : ''}</span>`).join('')}</div>${scaleNote}`;
   box.querySelectorAll('.fp-mix-seg').forEach((el) => {
     el.addEventListener('mouseenter', (e) => tip.show(`<div class="tt-title">${el.dataset.tip}</div>`, e));
     el.addEventListener('mousemove', (e) => tip.move(e));
