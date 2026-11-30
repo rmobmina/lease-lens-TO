@@ -5,7 +5,7 @@
 //   cutaway   one corner of the building is opened (a box-shaped notch a few storeys high, cutaway.js) to
 //             show a short stack of illustrative rooms; the rest of the massing stays solid. While the
 //             reader orbits, the opening moves to the street corner facing them.
-//   focus     one inspection category: its room is outlined in civic blue, the others are dimmed (not
+//   focus     one inspection category: its room is outlined, the others are dimmed (not
 //             hidden), and the camera frames it. The exterior closes the cutaway and outlines the
 //             façade; records frame the inspection sheet beside the building.
 //
@@ -176,7 +176,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (!state.building) return;
     clearSheet();
     const list = items.length ? items : [{ col: 'none', cls: 'none' }];
-    state.sheet = buildRecordSheet(THREE, state.building.records, list, (it) => mat('tile', it.cls), mat('board'), mat('trim', 'records'), mat('leader'));
+    state.sheet = buildRecordSheet(THREE, state.building.records, list, (it) => mat('tile', it.cls), mat('board'), mat('sheetHead'), mat('trim', 'records'), mat('leader'));
     state.building.site.add(state.sheet);
     kit.applyPalette(state.palette, state.statuses);
     applyVisuals();
@@ -456,7 +456,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (state.sheet) {
       state.sheet.visible = state.mode !== 'exterior' || state.selected === 'records';
       const d = state.dim.records;
-      for (const m of kit.named('tile').concat(kit.named('board'), [mat('trim', 'records')])) m.color.copy(m.userData.baseColor).lerp(tmpColor.set(P.sky), d);
+      for (const m of kit.named('tile').concat(kit.named('board'), kit.named('sheetHead'), [mat('trim', 'records')])) m.color.copy(m.userData.baseColor).lerp(tmpColor.set(P.sky), d);
       mat('leader').opacity = 0.6 * (1 - d);
     }
     // neighbouring massing recedes toward the background, more so in focus
