@@ -89,7 +89,7 @@ export function buildBuilding(THREE, entry, mat) {
   }
 
   // ---- façade: wall panels, windows, frames, bands — per orientation bucket, per storey ----------------
-  const KINDS = ['panels', 'glass', 'bands', 'base', 'frames', 'doors'];
+  const KINDS = ['panels', 'glass', 'bands', 'base', 'frames', 'doors', 'guards'];
   const fac = Array.from({ length: BUCKETS }, () => ({ ...Object.fromEntries(KINDS.flatMap((k) => [[k, []], [k + 'Lv', []]])), sum: [0, 0, 0, 0] }));
   const add = (b, kind, item, level) => { b[kind].push(item); b[kind + 'Lv'].push(level); };
   const parapets = [];
@@ -134,7 +134,7 @@ export function buildBuilding(THREE, entry, mat) {
           if (ww > 1.3) add(b, 'frames', [x - e.nx * (WALL / 2 - 0.03), sill + wh / 2, y - e.ny * (WALL / 2 - 0.03), e.ang, 0.07, wh, WALL + 0.16], lvl);
           if (balconies && f >= 1 && k % 2 === 1) {
             add(b, 'bands', [x + e.nx * 0.75, y0 + 0.09, y + e.ny * 0.75, e.ang, bw * 0.82, 0.18, 1.5], lvl);
-            add(b, 'glass', [x + e.nx * 1.47, y0 + 0.66, y + e.ny * 1.47, e.ang, bw * 0.82, 0.95, 0.05], lvl);
+            add(b, 'guards', [x + e.nx * 1.47, y0 + 0.66, y + e.ny * 1.47, e.ang, bw * 0.82, 0.95, 0.05], lvl);   // balcony guard
           }
         }
         if (pilasters) {
@@ -146,7 +146,7 @@ export function buildBuilding(THREE, entry, mat) {
         if (ground && isEntry) {
           const dh = Math.min(2.5, fh - 0.35), ch = Math.min(fh - 0.12, dh + 0.5);
           const px = entrance.mx, py = entrance.my;
-          add(b, 'glass', [px - e.nx * (WALL / 2 - 0.03), dh / 2, py - e.ny * (WALL / 2 - 0.03), e.ang, 2.4, dh, WALL + 0.12], lvl);
+          add(b, 'doors', [px - e.nx * (WALL / 2 - 0.03), dh / 2, py - e.ny * (WALL / 2 - 0.03), e.ang, 2.4, dh, WALL + 0.12], lvl);   // entrance doors
           add(b, 'frames', [px - e.nx * (WALL / 2 - 0.03), dh / 2, py - e.ny * (WALL / 2 - 0.03), e.ang, 0.08, dh, WALL + 0.16], lvl);
           add(b, 'bands', [px + e.nx * 0.06, dh + 0.08, py + e.ny * 0.06, e.ang, 2.7, 0.16, 0.16], lvl);
           add(b, 'bands', [px + e.nx * 1.0, ch, py + e.ny * 1.0, e.ang, 4.4, 0.2, 2.0], lvl);                       // canopy
@@ -173,12 +173,14 @@ export function buildBuilding(THREE, entry, mat) {
     const a = (i * 2 * Math.PI) / BUCKETS;
     const wallMat = mat(approx ? 'facadeApprox' : 'facade', i), inMat = mat('wallInside', i);
     const kinds = [['panels', [wallMat, wallMat, wallMat, wallMat, wallMat, inMat]], ['glass', mat('glass', i)], ['bands', mat('band', i)],
-      ['base', mat('base', i)], ['frames', mat('frame', i)], ['doors', mat('door', i)]];
+      ['base', mat('base', i)], ['frames', mat('frame', i)], ['doors', mat('door', i)], ['guards', mat('glass', `${i}:guards`)]];
+    // the parts that stand for an exterior inspection item (see ITEM_SPOTS): coloured by its rating
+    const SPOT = { panels: 'walls', glass: 'windows', doors: 'doors', guards: 'guards' };
     for (const [kind, material] of kinds) {
       const mesh = instanced(b[kind], material);
       if (!mesh) continue;
       mesh.castShadow = mesh.receiveShadow = true;
-      mesh.userData = { zone: 'exterior', facade: true };
+      mesh.userData = { zone: 'exterior', facade: true, spot: SPOT[kind] ?? null };
       pickables.push(mesh);
       g.add(mesh);
     }

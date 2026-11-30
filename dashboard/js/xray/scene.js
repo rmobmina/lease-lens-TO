@@ -119,6 +119,9 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     open: 0, pending: null,          // notch openness 0..1; corner waiting for the notch to close
     dragging: false,
     dim: Object.fromEntries(ZONES.map((z) => [z, 0])),
+    items: new Map(),                // every record tile's item: col -> { label, text, zone }
+    spots: new Map(),                // rated objects: object -> { zone, label, cls, items: [{ col, label, text }] }
+    hotSpot: null,                   // the object hovered, or whose item is hovered in the list
   };
 
   // ---- building --------------------------------------------------------------------------------------
@@ -162,6 +165,9 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   // One record tile (both faces) drawn larger, so a row in the list can be found on the sheet.
   function hoverItem(col) {
+    // the objects this item colours glow while it is hovered in the list
+    const spots = col ? [...state.spots].filter(([, sp]) => sp.items.some((i) => i.col === col)).map(([k]) => k) : [];
+    state.hotSpots = new Set(spots);
     state.sheet?.traverse((m) => {
       if (!m.userData.tile) return;
       m.userData.baseScale ??= m.scale.clone();
@@ -171,13 +177,26 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     requestRender();
   }
   // items: [{ col, cls, label, text }] — the record items of the inspection shown and their rating classes
+  function indexItems() {
+    state.items = new Map((state.records ?? []).map((i) => [i.col, { ...i, zone: 'records' }]));
+  }
+  const tileVariant = (it) => (it.num != null ? `${it.cls}:${it.num}` : it.cls);
   function setRecords(items) {
-    state.items = new Map(items.map((i) => [i.col, i]));
+    state.records = items;
+    indexItems();
     if (!state.building) return;
     clearSheet();
     const list = items.length ? items : [{ col: 'none', cls: 'none' }];
-    state.sheet = buildRecordSheet(THREE, state.building.records, list, (it) => mat('tile', it.cls), mat('board'), mat('sheetHead'), mat('trim', 'records'), mat('leader'));
+    state.sheet = buildRecordSheet(THREE, state.building.records, list, (it) => mat('tile', tileVariant(it)), mat('board'), mat('sheetHead'), mat('trim', 'records'), mat('leader'));
     state.building.site.add(state.sheet);
+    kit.applyPalette(state.palette, state.statuses);
+    applyVisuals();
+    requestRender();
+  }
+  // ---- objects coloured by their item's rating: { object: { zone, label, cls, items } } -----------------
+  function setSpots(spots) {
+    state.spots = new Map(Object.entries(spots));
+    kit.setSpotClasses(Object.fromEntries([...state.spots].map(([k, sp]) => [k, sp.cls])));
     kit.applyPalette(state.palette, state.statuses);
     applyVisuals();
     requestRender();
@@ -453,6 +472,26 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       if (edge) edge.opacity = k * (state.selected === z ? 0.95 : state.hover === z ? 0.55 : 0);
     }
     mat('cutLine').opacity = 0.85 * k;
+    // rated objects in the rooms fade with their room; the one hovered (or whose item is hovered) glows
+    const hot = new Set([...(state.hotSpots ?? []), state.hotSpot].filter(Boolean));
+    for (const m of kit.all()) {
+      const [z, spot] = String(m.userData.variant).split(':');
+      if (!spot || !isNaN(+z) || !m.userData.baseColor) continue;
+      m.color.copy(m.userData.baseColor).lerp(tmpColor.set(P.sky), state.dim[z] ?? 0);
+      if (m.emissive && m.userData.name !== 'light') { m.emissive.set(P.accent); m.emissiveIntensity = hot.has(spot) ? 0.22 : 0; }
+    }
+    // the façade's rated parts take their rating colours while the exterior is the category chosen
+    const facadeSpot = { glass: 'windows', facade: 'walls', facadeApprox: 'walls', door: 'doors' };
+    for (const bk of b.buckets) {
+      for (const [n, spot] of [...Object.entries(facadeSpot).map(([n, sp]) => [kit.peek(n, bk.index), sp]), [kit.peek('glass', `${bk.index}:guards`), 'guards']]) {
+        if (!n?.userData.baseColor) continue;
+        const cls = state.spots.get(spot)?.cls;
+        const c = extSel && cls && P.rating[cls] ? P.rating[cls] : null;   // 'none' (no rating) is grey
+        n.color.copy(n.userData.baseColor);
+        if (c) n.color.lerp(tmpColor.set(c), spot === 'walls' ? 0.55 : 0.82);
+        if (hot.has(spot) && extSel) emissive(n, 0.22);
+      }
+    }
     if (state.sheet) {
       state.sheet.visible = state.mode !== 'exterior' || state.selected === 'records';
       const d = state.dim.records;
@@ -639,8 +678,16 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   function materialName(o) { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m.userData.name; }
   let hotItem = null;
-  function setHover(zone, ev, item = null) {
+  // a rated object answers to the pointer while its colours show: a room's in the open cutaway, the
+  // façade's while the exterior is the category chosen
+  const liveSpot = (u) => (u?.spot && state.spots.get(u.spot)?.items.length && (!u.facade || state.selected === 'exterior') ? u.spot : null);
+  function setHover(zone, ev, item = null, spot = null) {
     if (item !== hotItem) { hotItem = item; hoverItem(item); onItemHover?.(item); }
+    if (spot !== state.hotSpot) {
+      state.hotSpot = spot;
+      onItemHover?.(spot ? state.spots.get(spot).items.map((i) => i.col) : null);
+      requestRender();
+    }
     if (zone !== state.hover) {
       state.hover = zone;
       el.style.cursor = zone ? 'pointer' : '';
@@ -651,8 +698,10 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     chip.hidden = !l || !ev;
     if (l && ev) {
       const r = container.getBoundingClientRect();
-      const it = item && state.items?.get(item);
-      chip.innerHTML = it ? `<b>${it.label}</b><span>${it.text}. Select to find it in the list.</span>` : `<b>${l.name}</b><span>${l.summary}</span>`;
+      const it = item && state.items.get(item), sp = spot && state.spots.get(spot);
+      chip.innerHTML = it ? `<b>${it.label}</b><span>${it.text}. Select to find it in the list.</span>`
+        : sp ? `<b>${sp.label}</b><span>${sp.items.map((i) => `${i.label}: ${i.text.toLowerCase()}`).join(' · ')}. Select to find it in the list.</span>`
+        : `<b>${l.name}</b><span>${l.summary}</span>`;
       const x = Math.min(ev.clientX - r.left + 14, r.width - 290);
       chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(ev.clientY - r.top + 16)}px)`;
     }
@@ -668,8 +717,9 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const h = hitAt(ev);
     // wait briefly so a double-click (fly to point) doesn't also toggle the selection
     clickTimer = setTimeout(() => {
-      const z = h?.object.userData.zone ?? null, item = h?.object.userData.item;
-      if (item && state.items?.has(item) && onItem) onItem(item);   // a record tile opens that item in the list
+      const z = h?.object.userData.zone ?? null, item = h?.object.userData.item, spot = liveSpot(h?.object.userData);
+      if (item && state.items.has(item) && onItem) onItem(item, state.items.get(item).zone);   // a record tile opens that item in the list
+      else if (spot && onItem) onItem(state.spots.get(spot).items[0].col, z);                  // so does a rated object
       else onSelect(z && z === state.selected ? null : z);
     }, 230);
   };
@@ -684,7 +734,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (ev.pointerType === 'touch' || down) return;
     lastMove = ev;
     if (moveFrame) return;
-    moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (!lastMove) return; const u = hitAt(lastMove)?.object.userData; setHover(u?.zone ?? null, lastMove, u?.item ?? null); });
+    moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (!lastMove) return; const u = hitAt(lastMove)?.object.userData; setHover(u?.zone ?? null, lastMove, u?.item ?? null, liveSpot(u)); });
   };
   const onLeave = () => setHover(null);
   const onLost = (e) => { e.preventDefault(); onContextLost?.(); };
@@ -733,6 +783,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   return {
     setBuilding,
     setRecords,
+    setSpots,
     setStatuses(s) { state.statuses = { ...s }; kit.applyPalette(state.palette, state.statuses); requestRender(); },
     setLabels,
     setSelected(zone) {

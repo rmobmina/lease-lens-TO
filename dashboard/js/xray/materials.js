@@ -3,7 +3,8 @@
 //
 //   Structure   off-white concrete, slate glazing, solid slabs — never recoloured by data
 //   Rooms       the cutaway's illustrative rooms; one variant per category so a room can be dimmed alone.
-//               Only the floor finish ("floorTint") carries the category's status, as a light tint.
+//               The floor finish ("floorTint") carries the category's status, as a light tint. An object
+//               that stands for an inspection item (variant "zone:object") takes the colour of its rating.
 //   Tiles       record items on the inspection sheet: each shows its actual rating (number on the rating colour)
 //   Sheet       the board behind the tiles carries the records category's status, like a room's floor
 //   Lines       silhouette, section lines where the cut meets the façade, the selected room's outline
@@ -32,7 +33,8 @@ export function createMaterials(THREE) {
   const mats = new Map();
   const hatchFine = hatch(THREE, 0.5), hatchCoarse = hatch(THREE, 0.08);
   const contactTex = radial(THREE);
-  const tileTex = new Map();   // rating class -> canvas texture with the rating number, redrawn per palette
+  const tileTex = new Map();
+  let spotCls = {};            // object -> rating class of its (lowest-rated) item, e.g. { elevator: 'p3' }   // rating class -> canvas texture with the rating number, redrawn per palette
 
   function mat(name, variant = '') {
     const key = `${name}|${variant}`;
@@ -63,20 +65,21 @@ export function createMaterials(THREE) {
       if (name === 'floorTint') {
         // the room's floor: the neutral finish with a light tint of the category's status
         const s = statuses[variant] ?? 'none';
-        m.color.set(P.mat.roomFloor).lerp(new THREE.Color(P.overlay[s]), s === 'high' ? 0.5 : 0.42);
+        m.color.set(P.mat.roomFloor).lerp(new THREE.Color(P.overlay[s]), FLOOR_TINT[s] ?? 0.42);
         setMap(m, s === 'none' ? hatchFine : null);
       } else if (name === 'light') {
         m.color.set(P.mat.light);
         m.emissive.set(P.mat.light);
       } else if (name === 'tile') {
         // a rated tile carries its number, so the grade reads without relying on colour alone
-        const num = TILE_NUM[variant];
-        if (num == null) { m.color.set(P.rating[variant] ?? P.rating.none); setMap(m, hatchFine); }
-        else { m.color.set('#ffffff'); setMap(m, numberTile(variant, num, P.rating[variant], P.ratingInk[variant])); }
+        // (variant "p2:3" = rating class and the rating; "na" / "none" = no rating: hatched)
+        const [cls, num] = variant.split(':');
+        if (num == null) { m.color.set(P.rating[cls] ?? P.rating.none); setMap(m, hatchFine); }
+        else { m.color.set('#ffffff'); setMap(m, numberTile(variant, num, P.rating[cls], P.ratingInk[cls])); }
       } else if (name === 'board') {
         // the board behind the tiles: a light tint of the records category's status, as a room's floor has
         const s = statuses.records ?? 'none';
-        m.color.set(P.mat.board).lerp(new THREE.Color(P.overlay[s]), s === 'high' ? 0.4 : 0.32);
+        m.color.set(P.mat.board).lerp(new THREE.Color(P.overlay[s]), (FLOOR_TINT[s] ?? 0.42) * 0.8);
         setMap(m, s === 'none' ? hatchFine : null);
       } else if (name === 'sheetHead') {
         // the header strip: the category status at full strength, the same colour as the legend swatch
@@ -89,9 +92,18 @@ export function createMaterials(THREE) {
       } else {
         m.color.set(P.mat[name] ?? P.mat.facade);
       }
+      // a room object that stands for an inspection item: its rating colour, keeping a little of the
+      // material so it still reads as an elevator cab, a stair or a cart
+      const [zone, spot] = String(variant).split(':');
+      const cls = spot && isNaN(+zone) ? spotCls[spot] : null;
+      if (cls && P.rating[cls] && TINTED.has(cls)) {
+        m.color.lerp(tint.set(P.rating[cls]), SPOT_TINT);
+        if (name === 'light') m.emissive.copy(m.color);
+      }
       m.userData.baseColor = m.color.clone();
     }
   }
+  const tint = new THREE.Color();
   function setMap(m, map) { if (m.map !== map) { m.map = map; m.needsUpdate = true; } }
   function numberTile(variant, num, bg, ink) {
     const key = `${variant}|${bg}|${ink}`;
@@ -119,6 +131,7 @@ export function createMaterials(THREE) {
   return {
     mat,
     applyPalette,
+    setSpotClasses(c) { spotCls = { ...c }; },
     all: () => mats.values(),
     peek: (name, variant = '') => mats.get(`${name}|${variant}`) ?? null,
     named: (name) => [...mats.values()].filter((m) => m.userData.name === name),
@@ -126,8 +139,12 @@ export function createMaterials(THREE) {
   };
 }
 
-// The record items only exist in the current (0–3) system, so a rating class names one number.
-const TILE_NUM = { p0: '0', p1: '1', p2: '2', p3: '3' };
+// how far a room's floor moves toward its category's status colour. The no-problems blue is darker than
+// the pinks, so it needs more to read as blue rather than grey on the light floor finish.
+const FLOOR_TINT = { ok: 0.62, some: 0.42, high: 0.5, none: 0.42 };
+// how far an object moves toward its rating colour, and the classes that colour it ('none': grey, no rating)
+export const SPOT_TINT = 0.82;
+const TINTED = new Set(['p0', 'p1', 'p2', 'p3', 'none']);
 
 function hatch(THREE, repeat) {
   const c = document.createElement('canvas');

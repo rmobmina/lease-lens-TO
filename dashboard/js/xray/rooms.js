@@ -12,7 +12,8 @@
 //
 // Nothing here is this building's real layout, and nothing shows damage: the rooms only say "this is the
 // kind of space inspectors look at for this category". Each room's floor carries a light tint of the
-// category's status; the selected room gets a civic-blue outline and the others are dimmed (scene.js).
+// category's status; objects that stand for an inspection item (tagged "zone:object", see ITEM_SPOTS)
+// take the colour of that item's actual rating. The selected room is outlined, the others dimmed.
 //
 // Rooms neither cast nor receive shadows: the notch is open on two sides only, and sunlit-but-shadowless
 // interiors read like an architectural section drawing instead of a dark hole.
@@ -71,7 +72,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
 
   // ---- the room box: back wall, end wall or partition, floor finish, skirting ------------------------
   function shell(zone, x0, x1, yf, first, last) {
-    box('room', zone, x0, x1, yf, yf + h, D, D + 0.24);
+    box('room', zone === 'shared' ? 'shared:hallWall' : zone, x0, x1, yf, yf + h, D, D + 0.24);
     box('roomEnd', zone, x1, x1 + (last ? 0.26 : 0.16), yf, yf + h, zf, D + 0.24);
     floors.push({ zone, yf, polys: floorOf(x0 + (first ? 0.3 : 0), x1, z0, D) });
     box('trim', zone, x0, x1, yf, yf + 0.1, D - 0.025, D);
@@ -83,20 +84,20 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
     const sl = Math.min(4.4, len * 0.42), sw = Math.min(1.25, (D - z0) * 0.32);
     const sx1 = x1 - 0.2, sx0 = sx1 - sl;
     const n = 14, rise = h / n, run = sl / n;
-    for (let i = 0; i < n; i++) box('stair', 'shared', sx0 + i * run, sx0 + (i + 1) * run, yf, yf + (i + 1) * rise, D - sw, D);
+    for (let i = 0; i < n; i++) box('stair', 'shared:steps', sx0 + i * run, sx0 + (i + 1) * run, yf, yf + (i + 1) * rise, D - sw, D);
     // handrail on the open side: posts and a sloped rail, stopping below the ceiling
     const zr = D - sw - 0.03;
     const railAt = (i) => yf + (i + 1) * rise + 0.9;
     let iMax = 0;
     while (iMax < n - 1 && railAt(iMax + 1) < yf + h - 0.12) iMax++;
-    for (let i = 0; i <= iMax; i += 3) box('metal', 'shared', sx0 + (i + 0.5) * run - 0.025, sx0 + (i + 0.5) * run + 0.025, yf + (i + 1) * rise, railAt(i), zr - 0.025, zr + 0.025);
+    for (let i = 0; i <= iMax; i += 3) box('metal', 'shared:handrail', sx0 + (i + 0.5) * run - 0.025, sx0 + (i + 0.5) * run + 0.025, yf + (i + 1) * rise, railAt(i), zr - 0.025, zr + 0.025);
     const ax = sx0 + 0.5 * run, ay = railAt(0), bx = sx0 + (iMax + 0.5) * run, by = railAt(iMax);
     const rl = Math.hypot(bx - ax, by - ay);
-    if (rl > 0.3) put('metal', 'shared', 'box', (ax + bx) / 2, (ay + by) / 2, zr, rl, 0.05, 0.05, [0, 0, Math.atan2(by - ay, bx - ax)]);
+    if (rl > 0.3) put('metal', 'shared:handrail', 'box', (ax + bx) / 2, (ay + by) / 2, zr, rl, 0.05, 0.05, [0, 0, Math.atan2(by - ay, bx - ax)]);
     // wall rail along the back wall over the stair, and the stair's side stringer
     box('trim', 'shared', sx0, sx1, yf, yf + 0.06, D - sw - 0.04, D - sw);
     // a darker runner marks the corridor along the back wall
-    box('runner', 'shared', x0 + 0.2, sx0 - 0.2, yf + 0.03, yf + 0.04, D - 2.0, D - 0.25);
+    box('runner', 'shared:hallFloor', x0 + 0.2, sx0 - 0.2, yf + 0.03, yf + 0.04, D - 2.0, D - 0.25);
     // unit doors on the back wall, clear of the stair
     const doorEnd = sx0 - 0.9;
     const nd = Math.max(0, Math.floor((doorEnd - x0 - 0.6) / 3.0));
@@ -107,6 +108,8 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
       box('trim', 'shared', c + 0.46, c + 0.54, yf, yf + 2.18, D - 0.1, D);
       box('trim', 'shared', c - 0.54, c + 0.54, yf + 2.1, yf + 2.18, D - 0.1, D);
       box('metal', 'shared', c + 0.28, c + 0.4, yf + 1.02, yf + 1.06, D - 0.13, D - 0.07);
+    }
+    if (x0 + 3.3 < sx0 - 0.9) {
     }
     for (let x = x0 + 1.6; x < sx0 - 0.8; x += 3.0) box('light', 'shared', x - 0.55, x + 0.55, yf + h - 0.04, yf + h, D - 1.25, D - 1.05);
   }
@@ -121,7 +124,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
       box('concrete', 'systems', s0 - 0.2, s0 + 0.35, yf, yf + h, zs - 0.2, zs);
       box('concrete', 'systems', s1 - 0.35, s1, yf, yf + h, zs - 0.2, zs);
       box('concrete', 'systems', s0 - 0.2, s1, yf + h - 0.45, yf + h, zs - 0.2, zs);
-      box('cab', 'systems', s0 + 0.3, s1 - 0.3, yf + 0.25, yf + 2.45, zs + 0.3, D - 0.25);
+      box('cab', 'systems:elevator', s0 + 0.3, s1 - 0.3, yf + 0.25, yf + 2.45, zs + 0.3, D - 0.25);
       box('equipmentDark', 'systems', s0 + 0.3, s1 - 0.3, yf, yf + 0.04, zs, D);
       for (const x of [s0 + 0.8, s1 - 0.8]) box('metal', 'systems', x - 0.015, x + 0.015, yf + 2.45, yf + h, (zs + D) / 2 - 0.015, (zs + D) / 2 + 0.015);
       for (const x of [s0 + 0.05, s1 - 0.1]) box('metal', 'systems', x, x + 0.05, yf, yf + h, (zs + D) / 2 - 0.06, (zs + D) / 2 + 0.06);
@@ -132,7 +135,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
       const n = b - a >= 7 ? 3 : 2;
       for (let i = 0; i < n; i++) {
         const c0 = a + i * 0.72;
-        box('panel', 'systems', c0, c0 + 0.64, yf, yf + 1.95, D - 0.4, D);
+        box('panel', 'systems:panels', c0, c0 + 0.64, yf, yf + 1.95, D - 0.4, D);
         box('equipmentDark', 'systems', c0 + 0.08, c0 + 0.56, yf + 1.62, yf + 1.7, D - 0.42, D - 0.39);
       }
       box('equipmentDark', 'systems', a, a + n * 0.72 - 0.08, yf + 1.95, yf + h, D - 0.25, D - 0.05);   // cable tray riser
@@ -142,17 +145,17 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
     if (b - a >= 3.0) {
       const w = Math.min(2.8, b - a - 0.3), c = (a + b) / 2;
       box('concrete', 'systems', c - w / 2 - 0.1, c + w / 2 + 0.1, yf, yf + 0.14, D - 1.75, D - 0.1);
-      box('equipment', 'systems', c - w / 2, c + w / 2, yf + 0.14, yf + 1.62, D - 1.65, D - 0.2);
+      box('equipment', 'systems:ventilation', c - w / 2, c + w / 2, yf + 0.14, yf + 1.62, D - 1.65, D - 0.2);
       rod('equipmentDark', 'systems', 'z', c - w * 0.18, yf + 0.88, D - 1.67, 0.04, Math.min(0.5, w * 0.17));
       box('equipmentDark', 'systems', c + w * 0.12, c + w * 0.14, yf + 0.3, yf + 1.46, D - 1.68, D - 1.64);
       box('equipmentDark', 'systems', c + w * 0.34, c + w * 0.36, yf + 0.3, yf + 1.46, D - 1.68, D - 1.64);
-      box('duct', 'systems', c - 0.35, c + 0.35, yf + 1.62, yf + h - 0.2, D - 1.15, D - 0.65);
-      box('duct', 'systems', x0 + 0.2, c + 0.35, yf + h - 0.62, yf + h - 0.2, D - 1.15, D - 0.65);
+      box('duct', 'systems:ventilation', c - 0.35, c + 0.35, yf + 1.62, yf + h - 0.2, D - 1.15, D - 0.65);
+      box('duct', 'systems:ventilation', x0 + 0.2, c + 0.35, yf + h - 0.62, yf + h - 0.2, D - 1.15, D - 0.65);
     }
     // two pipes along the back wall and a riser
     for (const [y, r] of [[h - 0.32, 0.07], [h - 0.52, 0.06]]) rod('pipe', 'systems', 'x', (x0 + 0.2 + x1 - 0.2) / 2, yf + y, D - 0.36, x1 - x0 - 0.4, r);
     rod('pipe', 'systems', 'y', x0 + 0.45, yf + h / 2, D - 0.36, h, 0.08);
-    for (let x = x0 + 1.2; x < x1 - 1; x += 2.6) box('light', 'systems', x - 0.5, x + 0.5, yf + h - 0.04, yf + h, z0 + 0.8, z0 + 1.0);
+    for (let x = x0 + 1.2; x < x1 - 1; x += 2.6) box('light', 'systems:lighting', x - 0.5, x + 0.5, yf + h - 0.04, yf + h, z0 + 0.8, z0 + 1.0);
   }
 
   // ---- parking, grounds and waste: ground-level parking and a waste room ---------------------------
@@ -166,7 +169,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
     for (let i = 0; i < nb; i++) {
       const c = wx + 0.25 + (i + 0.5) * ((ww - 0.45) / nb);
       const bw = Math.min(0.74, (ww - 0.45) / nb - 0.12);
-      box(i === nb - 1 ? 'binAlt' : 'bin', 'grounds', c - bw / 2, c + bw / 2, yf + 0.1, yf + 1.12, D - 1.15, D - 0.2);
+      box(i === nb - 1 ? 'binAlt' : 'bin', 'grounds:waste', c - bw / 2, c + bw / 2, yf + 0.1, yf + 1.12, D - 1.15, D - 0.2);
       box('equipmentDark', 'grounds', c - bw / 2 - 0.03, c + bw / 2 + 0.03, yf + 1.12, yf + 1.18, D - 1.2, D - 0.15);
     }
     // parking bays
@@ -175,10 +178,10 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
     const bay = noseIn ? 2.7 : 5.8;
     const pa = x0 + 0.4, pb = wx - 0.4;
     const nBays = Math.max(0, Math.floor((pb - pa) / bay));
-    for (let i = 0; i <= nBays; i++) box('paint', 'grounds', pa + i * bay - 0.05, pa + i * bay + 0.05, yf + 0.03, yf + 0.04, noseIn ? D - 5.0 : D - 2.6, D - 0.2);
+    for (let i = 0; i <= nBays; i++) box('paint', 'grounds:parking', pa + i * bay - 0.05, pa + i * bay + 0.05, yf + 0.03, yf + 0.04, noseIn ? D - 5.0 : D - 2.6, D - 0.2);
     for (let i = 0; i < nBays; i++) {
       const c = pa + (i + 0.5) * bay;
-      if (noseIn) box('concrete', 'grounds', c - 0.8, c + 0.8, yf, yf + 0.14, D - 0.6, D - 0.42);
+      if (noseIn) box('concrete', 'grounds:parking', c - 0.8, c + 0.8, yf, yf + 0.14, D - 0.6, D - 0.42);
       if (nBays >= 3 && i === nBays - 1) continue;          // leave one bay empty
       car(c, noseIn ? D - 0.75 - 2.2 : D - 1.35, noseIn, yf);
     }
@@ -247,14 +250,15 @@ export function buildCutaway(THREE, plan, corner, bodies, mat) {
   }
   const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
   for (const [k, list] of items) {
-    const [name, zone, geo] = k.split('|');
-    const m = new THREE.InstancedMesh(geo === 'cyl' ? cyl : unit, mat(name, zone), list.length);
+    const [name, tag, geo] = k.split('|');
+    const [zone, spot = null] = tag.split(':');      // "zone:object": an object coloured by its item's rating
+    const m = new THREE.InstancedMesh(geo === 'cyl' ? cyl : unit, mat(name, tag), list.length);
     list.forEach((t, i) => {
       tmpQ.setFromEuler(tmpE.set(...(t.rot ?? [0, 0, 0])));
       m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), tmpQ, new THREE.Vector3(t.sx, t.sy, t.sz)));
     });
     m.instanceMatrix.needsUpdate = true;
-    m.userData = { zone };
+    m.userData = { zone, spot };
     m.castShadow = m.receiveShadow = false;
     pickables.push(m);
     group.add(m);
