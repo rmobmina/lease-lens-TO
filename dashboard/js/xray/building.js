@@ -429,7 +429,7 @@ export function buildBuilding(THREE, entry, mat) {
 // Records: an abstract inspection sheet on two posts beside the building, one tile per record item
 // coloured by its ACTUAL rating class, with a thin leader line to the façade. Paperwork has no location
 // inside the building, so it is never drawn as a room.
-export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, postMat, leaderMat) {
+export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, postMat, leaderMat) {
   const own = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
   own.push(box);
@@ -453,7 +453,7 @@ export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, postMat, 
     return m;
   };
   add(boardMat, 0, y0 + bh / 2, 0, bw, bh, 0.08);
-  for (const z of [-0.045, 0.045]) add(postMat, 0, y0 + bh - head / 2, z, bw, head, 0.01);
+  for (const z of [-0.045, 0.045]) add(headMat, 0, y0 + bh - head / 2, z, bw, head, 0.01);
   for (const x of [-bw / 2 + 0.3, bw / 2 - 0.3]) add(postMat, x, y0 / 2, 0, 0.08, y0, 0.08);
   items.forEach((it, i) => {
     const c = i % cols, r = Math.floor(i / cols);

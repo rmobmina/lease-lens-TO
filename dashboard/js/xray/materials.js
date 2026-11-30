@@ -4,7 +4,8 @@
 //   Structure   off-white concrete, slate glazing, solid slabs — never recoloured by data
 //   Rooms       the cutaway's illustrative rooms; one variant per category so a room can be dimmed alone.
 //               Only the floor finish ("floorTint") carries the category's status, as a light tint.
-//   Tiles       record items on the inspection sheet, coloured by their actual rating class
+//   Tiles       record items on the inspection sheet: each shows its actual rating (number on the rating colour)
+//   Sheet       the board behind the tiles carries the records category's status, like a room's floor
 //   Lines       silhouette, section lines where the cut meets the façade, the selected room's outline
 
 const SPEC = {
@@ -18,7 +19,7 @@ const SPEC = {
   context: { roughness: 0.95 }, contextFaded: { roughness: 0.95, transparent: true, opacity: 0.18, depthWrite: false },
   ground: { roughness: 1 }, plinth: { roughness: 0.8 },
   pad: { roughness: 1 }, paving: { roughness: 0.95 }, asphalt: { roughness: 0.95 }, trunk: { roughness: 0.9 }, foliage: { roughness: 0.9, flatShading: true },
-  tile: { roughness: 0.6 }, board: { roughness: 0.85 },
+  tile: { roughness: 0.6 }, board: { roughness: 0.85 }, sheetHead: { roughness: 0.8 },
   room: { roughness: 0.92 }, roomEnd: { roughness: 0.92 }, floorTint: { roughness: 0.8 }, trim: { roughness: 0.7 }, stair: { roughness: 0.9 },
   metal: { roughness: 0.35, metalness: 0.6 }, runner: { roughness: 0.95 }, unitDoor: { roughness: 0.6 }, panel: { roughness: 0.5, metalness: 0.3 },
   duct: { roughness: 0.4, metalness: 0.5 }, pipe: { roughness: 0.35, metalness: 0.55 }, bin: { roughness: 0.7 }, binAlt: { roughness: 0.7 },
@@ -31,6 +32,7 @@ export function createMaterials(THREE) {
   const mats = new Map();
   const hatchFine = hatch(THREE, 0.5), hatchCoarse = hatch(THREE, 0.08);
   const contactTex = radial(THREE);
+  const tileTex = new Map();   // rating class -> canvas texture with the rating number, redrawn per palette
 
   function mat(name, variant = '') {
     const key = `${name}|${variant}`;
@@ -67,8 +69,20 @@ export function createMaterials(THREE) {
         m.color.set(P.mat.light);
         m.emissive.set(P.mat.light);
       } else if (name === 'tile') {
-        m.color.set(P.rating[variant] ?? P.rating.none);
-        setMap(m, variant === 'none' || variant === 'na' ? hatchFine : null);
+        // a rated tile carries its number, so the grade reads without relying on colour alone
+        const num = TILE_NUM[variant];
+        if (num == null) { m.color.set(P.rating[variant] ?? P.rating.none); setMap(m, hatchFine); }
+        else { m.color.set('#ffffff'); setMap(m, numberTile(variant, num, P.rating[variant], P.ratingInk[variant])); }
+      } else if (name === 'board') {
+        // the board behind the tiles: a light tint of the records category's status, as a room's floor has
+        const s = statuses.records ?? 'none';
+        m.color.set(P.mat.board).lerp(new THREE.Color(P.overlay[s]), s === 'high' ? 0.4 : 0.32);
+        setMap(m, s === 'none' ? hatchFine : null);
+      } else if (name === 'sheetHead') {
+        // the header strip: the category status at full strength, the same colour as the legend swatch
+        const s = statuses.records ?? 'none';
+        m.color.set(P.overlay[s]);
+        setMap(m, s === 'none' ? hatchFine : null);
       } else if (name === 'facadeApprox') {
         m.color.set(P.mat.facade);
         setMap(m, hatchCoarse);
@@ -79,6 +93,28 @@ export function createMaterials(THREE) {
     }
   }
   function setMap(m, map) { if (m.map !== map) { m.map = map; m.needsUpdate = true; } }
+  function numberTile(variant, num, bg, ink) {
+    const key = `${variant}|${bg}|${ink}`;
+    const old = tileTex.get(variant);
+    if (old?.userData.key === key) return old;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = ink;
+    g.font = '700 84px system-ui, -apple-system, "Segoe UI", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(num, 64, 70);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.userData.key = key;
+    old?.dispose();
+    tileTex.set(variant, t);
+    return t;
+  }
 
   return {
     mat,
@@ -86,9 +122,12 @@ export function createMaterials(THREE) {
     all: () => mats.values(),
     peek: (name, variant = '') => mats.get(`${name}|${variant}`) ?? null,
     named: (name) => [...mats.values()].filter((m) => m.userData.name === name),
-    dispose() { for (const m of mats.values()) m.dispose(); hatchFine.dispose(); hatchCoarse.dispose(); contactTex.dispose(); },
+    dispose() { for (const m of mats.values()) m.dispose(); for (const t of tileTex.values()) t.dispose(); hatchFine.dispose(); hatchCoarse.dispose(); contactTex.dispose(); },
   };
 }
+
+// The record items only exist in the current (0–3) system, so a rating class names one number.
+const TILE_NUM = { p0: '0', p1: '1', p2: '2', p3: '3' };
 
 function hatch(THREE, repeat) {
   const c = document.createElement('canvas');
