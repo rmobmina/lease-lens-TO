@@ -37,6 +37,7 @@ export function pointInPoly(x, y, rings) {
 // outer ring, and into a courtyard for a hole), its length, angle and orientation bucket.
 export function wallEdges(rings) {
   const out = [];
+  let start = 0;
   rings.forEach((r, ri) => {
     const ccw = area(r) > 0;
     for (let i = 0; i < r.length; i += 2) {
@@ -52,7 +53,59 @@ export function wallEdges(rings) {
       const nx = outwardIsLeft ? -dy : dy, ny = outwardIsLeft ? dx : -dx;
       out.push({ ax, ay, bx, by, mx: (ax + bx) / 2, my: (ay + by) / 2, dx, dy, nx, ny, len, ang: Math.atan2(dy, dx), bucket: bucketOf(nx, ny), hole: ri > 0 });
     }
+    // corner turns: t0 / t1 = tan(half the turn) at the edge's start / end, positive at a convex
+    // corner (the wall turns away from its outside), negative at a re-entrant one
+    const own = out.slice(start);
+    own.forEach((e, k) => {
+      const p = own[(k - 1 + own.length) % own.length];
+      const s = -(e.dx * p.nx + e.dy * p.ny), c = e.dx * p.dx + e.dy * p.dy;
+      e.t0 = own.length > 1 ? Math.tan(Math.atan2(s, c) / 2) : 0;
+      p.t1 = e.t0;
+    });
+    start = out.length;
   });
+  return out;
+}
+
+// How far a straight façade piece must run past each end of its wall edge so that neighbouring pieces
+// meet cleanly at the corner instead of leaving a notch or poking out. o0 / o1 = the piece's inner and
+// outer faces as distances outward from the wall line (o0 < o1). At a convex corner the outer face is
+// carried to the mitre line; at a re-entrant corner the piece is shortened so its outer face stops at
+// the mitre, or (for a piece that is all inside the wall line) lengthened to close the inside. Very sharp
+// corners are capped. Returns { len, shift } (shift: move the centre along the edge direction).
+export function cornerSpan(e, o0, o1, cap = 2) {
+  const ext = (t = 0) => {
+    const k = Math.min(Math.abs(t), cap);
+    if (t >= 0) return Math.max(0, o1) * k;
+    return o1 > 0 ? -o1 * k : Math.max(0, -o0) * k;
+  };
+  const e0 = ext(e.t0), e1 = ext(e.t1);
+  return { len: Math.max(0.05, e.len + e0 + e1), shift: (e1 - e0) / 2 };
+}
+
+// A ring moved toward the solid by d metres (every edge shifted along its inward normal, vertices at
+// the intersections, mitres capped at 3d). ri = 0 for the outer ring, > 0 for a hole. Used for the floor
+// slabs, so their edges sit just behind the façade instead of in the same plane (z-fighting).
+export function insetRing(r, d, ri = 0) {
+  const n = r.length / 2;
+  if (n < 3 || !d) return [...r];
+  const ccw = area(r) > 0;
+  const inwardIsLeft = ri === 0 ? ccw : !ccw;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const p = (k + n - 1) % n, q = (k + 1) % n;
+    const ax = r[2 * k] - r[2 * p], ay = r[2 * k + 1] - r[2 * p + 1];
+    const bx = r[2 * q] - r[2 * k], by = r[2 * q + 1] - r[2 * k + 1];
+    const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+    const nIn = (x, y, l) => (inwardIsLeft ? [-y / l, x / l] : [y / l, -x / l]);
+    const [n1x, n1y] = nIn(ax, ay, la), [n2x, n2y] = nIn(bx, by, lb);
+    let mx = n1x + n2x, my = n1y + n2y;
+    const ml = Math.hypot(mx, my);
+    if (ml < 1e-9) { mx = n1x; my = n1y; } else { mx /= ml; my /= ml; }
+    const cos = mx * n1x + my * n1y;
+    const m = Math.min(3 * d, d / Math.max(cos, 1e-3));
+    out.push(r[2 * k] + mx * m, r[2 * k + 1] + my * m);
+  }
   return out;
 }
 

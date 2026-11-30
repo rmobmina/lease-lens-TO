@@ -13,7 +13,7 @@
 // The five zones are DATA CATEGORIES drawn on a generic building. A coloured zone says
 // "inspectors rated items in this category poorly", never "this part of the building is damaged".
 
-import { PERIODS, EXCLUDED_FLAGS } from './model.js';
+import { PERIODS, EXCLUDED_FLAGS, itemLabel } from './model.js';
 
 // Every item column of each file is assigned to exactly one zone (checked by the tests).
 // Order of zones = bottom of the model to the top, except the façade (exterior) which wraps it.
@@ -76,27 +76,138 @@ export const ZONE_KEYS = XRAY_ZONES.map((z) => z.key);
 // Rated objects in the model: the inspection items that have a matching object in the illustrative
 // rooms or on the façade. The object itself takes the colour of its item's actual rating (the lowest,
 // when one object stands for several items); nothing is drawn damaged and nothing says where in the
-// real building a problem is. Items with no matching object (lobby, laundry, pests, graffiti,
-// intercom…) stay in the side list only. One item can colour more than one object (2017 – 2023
-// rated entrance doors and windows together).
+// real building a problem is. Building-wide conditions (cleanliness, pests, graffiti) and the records have
+// no object; amenities (pool, laundry, lockers, fence…) are drawn only where the building's records rate
+// them (appliesTo). One item can colour more than one object (2017 – 2023 rated entrance doors and windows
+// together; its entrance lobby item colours the lobby's walls and floor).
 export const ITEM_SPOTS = {
   steps: { zone: 'shared', label: 'Stair', cur: ['STAIRWELL - LANDING AND STEPS'], pre: ['STAIRWELLS'] },
+  stairWall: { zone: 'shared', label: 'Stairwell walls and ceiling', cur: ['STAIRWELL - WALLS AND CEILING'], pre: [] },
+  stairLight: { zone: 'shared', label: 'Stairwell light', cur: ['STAIRWELL LIGHTING'], pre: [] },
   handrail: { zone: 'shared', label: 'Handrail', cur: ['INT. HANDRAIL / GUARD - SAFETY', 'INT. HANDRAIL / GUARD - MAINT.'], pre: ['INTERNAL_GUARDS_HANDRAILS'] },
   hallWall: { zone: 'shared', label: 'Corridor walls', cur: ['INT. HALLWAY - WALLS / CEILING'], pre: ['INTERIOR_WALL_CEILING_FLOOR'] },
   hallFloor: { zone: 'shared', label: 'Corridor floor', cur: ['INTERIOR HALLWAY FLOORS'], pre: ['INTERIOR_WALL_CEILING_FLOOR'] },
+  lobbyWall: { zone: 'shared', label: 'Lobby walls', cur: ['LOBBY - WALLS AND CEILING'], pre: ['ENTRANCE_LOBBY'] },
+  lobbyFloor: { zone: 'shared', label: 'Lobby floor', cur: ['LOBBY FLOORS'], pre: ['ENTRANCE_LOBBY'] },
+  mail: { zone: 'shared', label: 'Mailbox bank', cur: ['MAIL RECEPTACLES'], pre: [] },
+  laundry: { zone: 'shared', label: 'Laundry machines', cur: ['LAUNDRY ROOM'], pre: ['LAUNDRY_ROOMS'] },
+  lockers: { zone: 'shared', label: 'Storage lockers', cur: ['STORAGE AREAS/LOCKERS MAINT.'], pre: ['STORAGE_AREAS_LOCKERS'] },
+  lighting: { zone: 'shared', label: 'Corridor ceiling lights', cur: ['INT. LOBBY / HALLWAY LIGHTING'], pre: ['INTERIOR_LIGHTING_LEVELS'] },
   elevator: { zone: 'systems', label: 'Elevator', cur: ['ELEVATOR MAINTENANCE', 'ELEVATOR COSMETICS'], pre: ['ELEVATORS'] },
   panels: { zone: 'systems', label: 'Electrical panels', cur: ['ELECTRICAL SERVICES / OUTLETS'], pre: [] },
   ventilation: { zone: 'systems', label: 'Air-handling unit', cur: ['COMMON AREA VENTILATION'], pre: [] },
-  lighting: { zone: 'systems', label: 'Ceiling lights', cur: ['INT. LOBBY / HALLWAY LIGHTING'], pre: ['INTERIOR_LIGHTING_LEVELS'] },
-  parking: { zone: 'grounds', label: 'Parking bays', cur: ['PARKING AREAS'], pre: ['PARKING_AREA'] },
-  waste: { zone: 'grounds', label: 'Waste carts', cur: ['GARBAGE/COMPACTOR ROOM', 'INT. RECEPTACLE STORAGE AREA'], pre: ['GARBAGE_BIN_STORAGE_AREA'] },
+  parking: { zone: 'grounds', label: 'Parking bays', cur: ['PARKING AREAS', 'ABANDONED EQUIP./DERELICT VEH.'], pre: ['PARKING_AREA'] },
+  waste: { zone: 'grounds', label: 'Waste carts', cur: ['GARBAGE/COMPACTOR ROOM', 'INT. RECEPTACLE STORAGE AREA', 'CHUTE ROOMS - MAINTENANCE'], pre: ['GARBAGE_BIN_STORAGE_AREA', 'GARBAGE_CHUTE_ROOMS'] },
+  extWaste: { zone: 'grounds', label: 'Outdoor waste enclosure', cur: ['EXT. RECEPTACLE STORAGE AREA'], pre: [] },
+  pool: { zone: 'grounds', label: 'Pool', cur: ['POOLS'], pre: [] },
+  amenity: { zone: 'grounds', label: 'Amenity patio', cur: ['OTHER AMENITIES'], pre: ['OTHER_FACILITIES'] },
+  fence: { zone: 'grounds', label: 'Fence', cur: ['FENCING'], pre: [] },
+  retaining: { zone: 'grounds', label: 'Retaining wall', cur: ['RETAINING WALLS'], pre: [] },
+  drains: { zone: 'grounds', label: 'Catch basin', cur: ['CATCH BASINS / STORM DRAINAGE'], pre: [] },
+  shed: { zone: 'grounds', label: 'Accessory building', cur: ['ACCESSORY BUILDINGS'], pre: [] },
+  dropBox: { zone: 'grounds', label: 'Clothing drop box', cur: ['CLOTHING DROP BOXES'], pre: [] },
   walls: { zone: 'exterior', label: 'Outside walls', cur: ['BUILDING EXTERIOR'], pre: ['EXTERIOR_CLADDING', 'WATER_PEN_EXT_BLDG_ELEMENTS'] },
   windows: { zone: 'exterior', label: 'Windows', cur: ['WINDOWS'], pre: ['ENTRANCE_DOORS_WINDOWS'] },
   doors: { zone: 'exterior', label: 'Exterior doors', cur: ['EXTERIOR DOORS'], pre: ['ENTRANCE_DOORS_WINDOWS'] },
+  intercom: { zone: 'exterior', label: 'Intercom panel', cur: ['INTERCOM'], pre: ['SECURITY'] },
   guards: { zone: 'exterior', label: 'Balcony guards', cur: ['BALCONY GUARDS'], pre: ['BALCONY_GUARDS'] },
 };
 // the objects an item colours
 export const spotsOf = (col) => Object.keys(ITEM_SPOTS).filter((k) => ITEM_SPOTS[k].cur.includes(col) || ITEM_SPOTS[k].pre.includes(col));
+
+// Where a finding's callout points. Every item of the four physical categories has exactly ONE target
+// (checked against every column of both files by the tests); record items point at their own tile on the
+// inspection sheet ('tile').
+//   kind 'object'  a modelled object of the kind the item names (the stair, the mailbox bank, the pool…)
+//   kind 'area'    the data names no place more precise than "somewhere in the building's shared areas"
+//                  or "the grounds", so the callout points at a representative area
+//   illustrative   where the object stands is the model's choice: the data says what was rated, never where
+//   gated          an amenity many buildings don't have: drawn only when this building's records rate it
+//                  (appliesTo)
+//   fallback       where the callout points when the object isn't drawn (not on record, no open ground on
+//                  a crowded site, or no room for it in a small corridor); the callout says so
+// A target may sit outside its item's category (the intercom is at the entrance doors).
+const T = (kind, label, cur, pre = [], more = {}) => ({ kind, label, cur, pre, illustrative: true, ...more });
+export const ITEM_TARGETS = {
+  steps: T('object', 'Stair', ['STAIRWELL - LANDING AND STEPS'], ['STAIRWELLS']),
+  stairWall: T('object', 'Stairwell walls and ceiling', ['STAIRWELL - WALLS AND CEILING']),
+  stairLight: T('object', 'Stairwell light', ['STAIRWELL LIGHTING'], [], { fallback: 'corridor' }),
+  handrail: T('object', 'Handrail', ['INT. HANDRAIL / GUARD - SAFETY', 'INT. HANDRAIL / GUARD - MAINT.'], ['INTERNAL_GUARDS_HANDRAILS']),
+  hallWall: T('object', 'Corridor walls', ['INT. HALLWAY - WALLS / CEILING'], ['INTERIOR_WALL_CEILING_FLOOR']),
+  hallFloor: T('object', 'Corridor floor', ['INTERIOR HALLWAY FLOORS']),
+  lobbyWall: T('object', 'Lobby walls', ['LOBBY - WALLS AND CEILING'], ['ENTRANCE_LOBBY'], { fallback: 'corridor' }),
+  lobbyFloor: T('object', 'Lobby floor', ['LOBBY FLOORS'], [], { fallback: 'corridor' }),
+  mail: T('object', 'Mailbox bank', ['MAIL RECEPTACLES'], [], { fallback: 'corridor' }),
+  laundry: T('object', 'Laundry machines', ['LAUNDRY ROOM'], ['LAUNDRY_ROOMS'], { gated: true, fallback: 'corridor' }),
+  lockers: T('object', 'Storage lockers', ['STORAGE AREAS/LOCKERS MAINT.'], ['STORAGE_AREAS_LOCKERS'], { gated: true, fallback: 'corridor' }),
+  corridor: T('area', 'A representative shared area', ['BUILDING CLEANLINESS', 'COMMON AREA PESTS', 'GRAFFITI'], ['GRAFFITI']),
+  lighting: T('object', 'Corridor ceiling lights', ['INT. LOBBY / HALLWAY LIGHTING'], ['INTERIOR_LIGHTING_LEVELS']),
+  elevator: T('object', 'Elevator', ['ELEVATOR MAINTENANCE', 'ELEVATOR COSMETICS'], ['ELEVATORS']),
+  panels: T('object', 'Electrical panels', ['ELECTRICAL SERVICES / OUTLETS']),
+  ventilation: T('object', 'Air-handling unit', ['COMMON AREA VENTILATION']),
+  parking: T('object', 'Parking bays', ['PARKING AREAS', 'ABANDONED EQUIP./DERELICT VEH.'], ['PARKING_AREA']),
+  waste: T('object', 'Indoor waste room', ['GARBAGE/COMPACTOR ROOM', 'INT. RECEPTACLE STORAGE AREA', 'CHUTE ROOMS - MAINTENANCE'], ['GARBAGE_BIN_STORAGE_AREA', 'GARBAGE_CHUTE_ROOMS']),
+  extWaste: T('object', 'Outdoor waste enclosure', ['EXT. RECEPTACLE STORAGE AREA']),
+  walkway: T('object', 'Entrance walkway', ['EXTERIOR WALKWAYS'], ['EXTERIOR_WALKWAYS']),
+  yard: T('area', 'The grounds outside the building', ['EXTERIOR GROUNDS'], ['EXTERIOR_GROUNDS']),
+  pool: T('object', 'Pool', ['POOLS'], [], { gated: true, fallback: 'yard' }),
+  amenity: T('area', 'An amenity area', ['OTHER AMENITIES'], ['OTHER_FACILITIES'], { gated: true, fallback: 'corridor' }),
+  fence: T('object', 'Fence', ['FENCING'], [], { gated: true, fallback: 'yard' }),
+  retaining: T('object', 'Retaining wall', ['RETAINING WALLS'], [], { gated: true, fallback: 'yard' }),
+  drains: T('object', 'Catch basin', ['CATCH BASINS / STORM DRAINAGE'], [], { gated: true, fallback: 'yard' }),
+  shed: T('object', 'Accessory building', ['ACCESSORY BUILDINGS'], [], { gated: true, fallback: 'yard' }),
+  dropBox: T('object', 'Clothing drop box', ['CLOTHING DROP BOXES'], [], { gated: true, fallback: 'yard' }),
+  walls: T('object', 'Outside walls', ['BUILDING EXTERIOR'], ['EXTERIOR_CLADDING', 'WATER_PEN_EXT_BLDG_ELEMENTS'], { illustrative: false }),
+  windows: T('object', 'Windows', ['WINDOWS'], ['ENTRANCE_DOORS_WINDOWS'], { illustrative: false }),
+  doors: T('object', 'Entrance doors', ['EXTERIOR DOORS'], [], { fallback: 'walls' }),
+  intercom: T('object', 'Intercom panel', ['INTERCOM'], ['SECURITY'], { fallback: 'doors' }),
+  guards: T('object', 'Balcony guards', ['BALCONY GUARDS'], ['BALCONY_GUARDS'], { illustrative: false, fallback: 'walls' }),
+};
+const TARGET_OF = new Map();
+for (const [key, t] of Object.entries(ITEM_TARGETS)) for (const col of [...t.cur, ...t.pre]) TARGET_OF.set(col, key);
+for (const z of XRAY_ZONES) if (z.key === 'records') for (const col of [...z.items.cur, ...z.items.pre]) TARGET_OF.set(col, 'tile');
+// the target an item's callout points at ('tile' for a record item), or null for an unknown column
+export const targetOf = (col) => TARGET_OF.get(col) ?? null;
+export const isAreaTarget = (key) => ITEM_TARGETS[key]?.kind === 'area';
+// the category an item is listed under (an object can stand in another category's room)
+const ZONE_OF = new Map(XRAY_ZONES.flatMap((z) => [...z.items.cur, ...z.items.pre].map((c) => [c, z.key])));
+export const zoneOfItem = (col) => ZONE_OF.get(col) ?? null;
+
+// The gated targets (amenities) this building has on record: an item of the target was given a rating in
+// any of its evaluations (N/A or blank everywhere = not on record). `evals`: records with .ratings.
+export function appliesTo(evals) {
+  const out = new Set();
+  for (const [key, t] of Object.entries(ITEM_TARGETS)) {
+    if (!t.gated) continue;
+    if (evals.some((r) => [...t.cur, ...t.pre].some((c) => r.ratings?.[c] != null))) out.add(key);
+  }
+  return out;
+}
+
+// Coverage of a set of item columns (every column of the files): what each points at, and the ones with no
+// target. Used by the tests to catch a column added to the data without a place on the model.
+export function targetCoverage(cols) {
+  const byTarget = {}, missing = [];
+  for (const c of new Set(cols)) {
+    const t = targetOf(c);
+    if (!t) { missing.push(c); continue; }
+    (byTarget[t] ??= []).push(c);
+  }
+  return { byTarget, missing, items: new Set(cols).size };
+}
+
+// One finding for the model, built from the same profile item (and so the same rating) as its row in the
+// panel. Its colour class comes from ITS OWN rating, never from its category's status: a rating of 0 is a
+// rating ('p0'); an item with none (N/A or blank) is "Not evaluated" ('na').
+export function findingOf(i, zone, S) {
+  const target = targetOf(i.col), rated = i.status === 'rated' && i.rating != null;
+  return {
+    col: i.col, label: itemLabel(i.col), num: rated ? i.rating : null, max: S.max, poor: !!i.poor, zone, target, area: isAreaTarget(target),
+    illustrative: !!ITEM_TARGETS[target]?.illustrative, fallback: ITEM_TARGETS[target]?.fallback ?? null,
+    cls: rated ? ratingClass(i.rating, S) : 'na',
+    text: rated ? `Rated ${i.rating} of ${S.max}` : i.status === 'na' ? 'Not applicable' : 'Not recorded',
+  };
+}
 // The order categories are listed in, on every screen: the façade, the rooms top to bottom, then the records.
 export const ZONE_ORDER = ['exterior', 'shared', 'systems', 'grounds', 'records'];
 export const zoneByKey = new Map(XRAY_ZONES.map((z) => [z.key, z]));

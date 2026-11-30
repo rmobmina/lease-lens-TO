@@ -86,7 +86,7 @@ Charts never rely on red vs blue alone (position, size,
   --xr-equipment: #9BA2AB; --xr-equipment-dark: #5D646D; --xr-cab: #6B727B; --xr-car: #8B929A; --xr-car-glass: #4A5560; --xr-paint: #FBFAF7;
   --xr-context: #D2D5DB; --xr-context-faded: #DCDFE4; --xr-context-edge: #A1A7B2; --xr-context-edge-faded: #C4C8CF; --xr-plinth: #CDCBC5;
   --xr-base: #C9C6BF; --xr-frame: #7D848C; --xr-door: #6F767E; --xr-guide: #6B7280;
-  --xr-pad: #E9EAE6; --xr-paving: #F2F1EC; --xr-asphalt: #A3A6A9; --xr-trunk: #8A7F72; --xr-foliage: #AEB5A6;
+  --xr-pad: #E9EAE6; --xr-paving: #F2F1EC; --xr-asphalt: #A3A6A9; --xr-trunk: #8A7F72; --xr-foliage: #AEB5A6; --xr-lawn: #C9D3BC; --xr-pool: #9CC7D8;
   /* cutaway rooms (illustrative) */
   --xr-room: #E6DDCF; --xr-room-end: #D2C7B5; --xr-room-floor: #D3CABC; --xr-trim: #7A746B; --xr-stair: #BDB7AD; --xr-metal: #6F7884;
   --xr-runner: #ABA192; --xr-unit-door: #9C7E5E; --xr-light: #FFFDF6; --xr-panel: #CBD0D6; --xr-duct: #D6D9DD; --xr-pipe: #8E9AA8;
@@ -218,7 +218,7 @@ Charts never rely on red vs blue alone (position, size,
     --xr-equipment: #7C838B; --xr-equipment-dark: #3D434A; --xr-cab: #4F565E; --xr-car: #646B73; --xr-car-glass: #2A323A; --xr-paint: #C8C5BE;
     --xr-context: #24365F; --xr-context-faded: #1F3056; --xr-context-edge: #4A6197; --xr-context-edge-faded: #374B78; --xr-plinth: #6B675F;
     --xr-base: #858179; --xr-frame: #50565D; --xr-door: #3F454C; --xr-guide: #9AA1AA;
-    --xr-pad: #1A2A52; --xr-paving: #22345F; --xr-asphalt: #132248; --xr-trunk: #5A5249; --xr-foliage: #4F5A4A;
+    --xr-pad: #1A2A52; --xr-paving: #22345F; --xr-asphalt: #132248; --xr-trunk: #5A5249; --xr-foliage: #4F5A4A; --xr-lawn: #2C3F3A; --xr-pool: #24506A;
     --xr-room: #A9A59D; --xr-room-end: #8E8A82; --xr-room-floor: #7E786E; --xr-trim: #4E4B46; --xr-stair: #8A867E; --xr-metal: #8A939E;
     --xr-runner: #6A645A; --xr-unit-door: #7E6B55; --xr-light: #FFF6DE; --xr-panel: #7B828B; --xr-duct: #8C9097; --xr-pipe: #6F7B89;
     --xr-bin: #3D434A; --xr-bin-alt: #4C5B6E; --xr-car-body: #7A8089; --xr-tire: #1B1E22; --xr-board: #C9C6BF; --xr-cut-line: #E4E7EB; --xr-leader: #9AA1AA;
@@ -244,7 +244,7 @@ Charts never rely on red vs blue alone (position, size,
   --xr-equipment: #7C838B; --xr-equipment-dark: #3D434A; --xr-cab: #4F565E; --xr-car: #646B73; --xr-car-glass: #2A323A; --xr-paint: #C8C5BE;
   --xr-context: #24365F; --xr-context-faded: #1F3056; --xr-context-edge: #4A6197; --xr-context-edge-faded: #374B78; --xr-plinth: #6B675F;
   --xr-base: #858179; --xr-frame: #50565D; --xr-door: #3F454C; --xr-guide: #9AA1AA;
-  --xr-pad: #1A2A52; --xr-paving: #22345F; --xr-asphalt: #132248; --xr-trunk: #5A5249; --xr-foliage: #4F5A4A;
+  --xr-pad: #1A2A52; --xr-paving: #22345F; --xr-asphalt: #132248; --xr-trunk: #5A5249; --xr-foliage: #4F5A4A; --xr-lawn: #2C3F3A; --xr-pool: #24506A;
   --xr-room: #A9A59D; --xr-room-end: #8E8A82; --xr-room-floor: #7E786E; --xr-trim: #4E4B46; --xr-stair: #8A867E; --xr-metal: #8A939E;
   --xr-runner: #6A645A; --xr-unit-door: #7E6B55; --xr-light: #FFF6DE; --xr-panel: #7B828B; --xr-duct: #8C9097; --xr-pipe: #6F7B89;
   --xr-bin: #3D434A; --xr-bin-alt: #4C5B6E; --xr-car-body: #7A8089; --xr-tire: #1B1E22; --xr-board: #C9C6BF; --xr-cut-line: #E4E7EB; --xr-leader: #9AA1AA;

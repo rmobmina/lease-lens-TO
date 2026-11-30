@@ -5,9 +5,11 @@
 //   Rooms       the cutaway's illustrative rooms; one variant per category so a room can be dimmed alone.
 //               The floor finish ("floorTint") carries the category's status, as a light tint. An object
 //               that stands for an inspection item (variant "zone:object") takes the colour of its rating.
-//   Tiles       record items on the inspection sheet: each shows its actual rating (number on the rating colour)
+//   Tiles       record items on the inspection sheet: the item's icon and short name, its actual rating in a badge
 //   Sheet       the board behind the tiles carries the records category's status, like a room's floor
 //   Lines       silhouette, section lines where the cut meets the façade, the selected room's outline
+
+import { recordIcon } from './record-icons.js';
 
 const SPEC = {
   facade: { roughness: 0.86 }, wallInside: { roughness: 0.9 }, facadeApprox: { roughness: 0.9 }, band: { roughness: 0.8 },
@@ -19,7 +21,7 @@ const SPEC = {
   car: { roughness: 0.4, metalness: 0.3 }, carGlass: { roughness: 0.2, metalness: 0.2 }, paint: { roughness: 0.7 },
   context: { roughness: 0.95 }, contextFaded: { roughness: 0.95, transparent: true, opacity: 0.18, depthWrite: false },
   ground: { roughness: 1 }, plinth: { roughness: 0.8 },
-  pad: { roughness: 1 }, paving: { roughness: 0.95 }, asphalt: { roughness: 0.95 }, trunk: { roughness: 0.9 }, foliage: { roughness: 0.9, flatShading: true },
+  pad: { roughness: 1 }, lawn: { roughness: 1 }, pool: { roughness: 0.15, metalness: 0.1 }, paving: { roughness: 0.95 }, asphalt: { roughness: 0.95 }, trunk: { roughness: 0.9 }, foliage: { roughness: 0.9, flatShading: true },
   tile: { roughness: 0.6 }, board: { roughness: 0.85 }, sheetHead: { roughness: 0.8 },
   room: { roughness: 0.92 }, roomEnd: { roughness: 0.92 }, floorTint: { roughness: 0.8 }, trim: { roughness: 0.7 }, stair: { roughness: 0.9 },
   metal: { roughness: 0.35, metalness: 0.6 }, runner: { roughness: 0.95 }, unitDoor: { roughness: 0.6 }, panel: { roughness: 0.5, metalness: 0.3 },
@@ -45,6 +47,9 @@ export function createMaterials(THREE) {
     } else if (name in LINES) {
       m = new THREE.LineBasicMaterial({ transparent: true, opacity: LINES[name], depthWrite: false });
       if (name === 'slotEdge') m.depthTest = false;      // the selected room's outline reads over its contents
+    } else if (name === 'contextDepth') {
+      // depth only, drawn just before a faded neighbour's colour (see fadeContext in scene.js)
+      m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
     } else if (name === 'contact') {
       m = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: contactTex, transparent: true, opacity: 0.32, depthWrite: false });
     } else {
@@ -60,7 +65,7 @@ export function createMaterials(THREE) {
   function applyPalette(P, statuses) {
     for (const m of mats.values()) {
       const { name, variant } = m.userData;
-      if (name === 'contact') continue;
+      if (name === 'contact' || name === 'contextDepth') continue;
       if (name === 'slotEdge') { m.color.set(P.accent); continue; }
       if (name === 'floorTint') {
         // the room's floor: the neutral finish with a light tint of the category's status
@@ -71,11 +76,11 @@ export function createMaterials(THREE) {
         m.color.set(P.mat.light);
         m.emissive.set(P.mat.light);
       } else if (name === 'tile') {
-        // a rated tile carries its number, so the grade reads without relying on colour alone
-        // (variant "p2:3" = rating class and the rating; "na" / "none" = no rating: hatched)
-        const [cls, num] = variant.split(':');
-        if (num == null) { m.color.set(P.rating[cls] ?? P.rating.none); setMap(m, hatchFine); }
-        else { m.color.set('#ffffff'); setMap(m, numberTile(variant, num, P.rating[cls], P.ratingInk[cls])); }
+        // a record tile: the item's icon and short name, with its rating as a small badge in its rating colour
+        // (variant "p2:3:CLEANING LOG" = rating class, rating, item; "na::COL" = no rating: hatched, badge "–")
+        const [cls, num, col = ''] = variant.split(':');
+        m.color.set('#ffffff');
+        setMap(m, recordTile(variant, col, num === '' || num == null ? null : num, P.rating[cls] ?? P.rating.none, P.ratingInk[cls] ?? '#1b2230'));
       } else if (name === 'board') {
         // the board behind the tiles: a light tint of the records category's status, as a room's floor has
         const s = statuses.records ?? 'none';
@@ -94,8 +99,8 @@ export function createMaterials(THREE) {
       }
       // a room object that stands for an inspection item: its rating colour, keeping a little of the
       // material so it still reads as an elevator cab, a stair or a cart
-      const [zone, spot] = String(variant).split(':');
-      const cls = spot && isNaN(+zone) ? spotCls[spot] : null;
+      const [zone, spot, part] = String(variant).split(':');
+      const cls = spot && !part && isNaN(+zone) ? spotCls[spot] : null;     // a part keeps its own colour
       if (cls && P.rating[cls] && TINTED.has(cls)) {
         m.color.lerp(tint.set(P.rating[cls]), SPOT_TINT);
         if (name === 'light') m.emissive.copy(m.color);
@@ -105,23 +110,51 @@ export function createMaterials(THREE) {
   }
   const tint = new THREE.Color();
   function setMap(m, map) { if (m.map !== map) { m.map = map; m.needsUpdate = true; } }
-  function numberTile(variant, num, bg, ink) {
+  function recordTile(variant, col, num, bg, ink) {
     const key = `${variant}|${bg}|${ink}`;
     const old = tileTex.get(variant);
     if (old?.userData.key === key) return old;
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    const S = 256, c = document.createElement('canvas');
+    c.width = c.height = S;
     const g = c.getContext('2d');
+    // paper with a light wash of the rating colour, framed in it; unrated: hatched grey
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, S, S);
+    g.globalAlpha = num == null ? 0.35 : 0.2;
     g.fillStyle = bg;
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = ink;
-    g.font = '700 84px system-ui, -apple-system, "Segoe UI", sans-serif';
-    g.textAlign = 'center';
+    g.fillRect(0, 0, S, S);
+    g.globalAlpha = 1;
+    if (num == null) {
+      g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 3;
+      for (let k = -S; k < S; k += 16) { g.beginPath(); g.moveTo(k, S); g.lineTo(k + S, 0); g.stroke(); }
+    }
+    g.strokeStyle = bg; g.lineWidth = 16;
+    g.strokeRect(8, 8, S - 16, S - 16);
+    // the icon, the main visual
+    const ic = recordIcon(col);
+    g.save();
+    g.translate(S / 2 - 60, 34);
+    g.scale(5, 5);
+    g.strokeStyle = '#1b2230'; g.lineWidth = 1.9; g.lineCap = g.lineJoin = 'round';
+    g.stroke(new Path2D(ic.d));
+    g.restore();
+    // its short name under it
+    g.fillStyle = '#1b2230';
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    let fs = 36;
+    do { g.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`; fs -= 2; } while (g.measureText(ic.short).width > S - 40 && fs > 20);
+    g.fillText(ic.short, S / 2, S - 30);
+    // the rating: a badge in the rating colour, top right
+    g.beginPath(); g.arc(S - 50, 50, 36, 0, Math.PI * 2);
+    g.fillStyle = bg; g.fill();
+    g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
+    g.fillStyle = num == null ? '#1b2230' : ink;
+    g.font = '700 46px system-ui, -apple-system, "Segoe UI", sans-serif';
     g.textBaseline = 'middle';
-    g.fillText(num, 64, 70);
+    g.fillText(num == null ? '–' : String(num), S - 50, 53);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     t.userData.key = key;
     old?.dispose();
     tileTex.set(variant, t);

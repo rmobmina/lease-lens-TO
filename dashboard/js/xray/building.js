@@ -17,9 +17,10 @@
 //
 // Frames: data x = east, y = north. Three.js X = east, Y = up, Z = south (= −north).
 
-import { BUCKETS, cleanRing, pointInPoly, wallEdges, corners, convexHull, innerFrame, wingFrames, syntheticMass, storeyLayout } from './footprint.js';
+import { BUCKETS, cleanRing, pointInPoly, wallEdges, corners, convexHull, innerFrame, wingFrames, syntheticMass, storeyLayout, cornerSpan, insetRing } from './footprint.js';
 import { cutawayPlan, SLAB as CUT_SLAB } from './cutaway.js';
-import { buildCutaway } from './rooms.js';
+import { buildCutaway, cornersTarget } from './rooms.js';
+import { placeBoard } from './board.js';
 const WALL = 0.3;      // façade thickness
 const SLAB = CUT_SLAB; // floor slab thickness
 
@@ -30,7 +31,8 @@ const TIERS = {
   tower: { bay: 2.9, ww: [0.72, 2.1], wh: [0.68, 2.05], pilasters: true, balconies: true },
 };
 
-export function buildBuilding(THREE, entry, mat) {
+// applies: the gated amenities this building's records rate (appliesTo in xray-model.js); only those are drawn
+export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   const own = [];
   const keep = (g) => { own.push(g); return g; };
   const unit = keep(new THREE.BoxGeometry(1, 1, 1));
@@ -106,7 +108,10 @@ export function buildBuilding(THREE, entry, mat) {
       const b = fac[e.bucket];
       const out = Math.atan2(e.nx, -e.ny);               // the box's local +Z face is the outside, −Z the inside
       b.sum[0] += e.mx * e.len; b.sum[1] += e.my * e.len; b.sum[2] += e.len; b.sum[3] = Math.max(b.sum[3], m.top);
-      parapets.push({ item: [e.mx - e.nx * 0.13, m.top + 0.42, e.my - e.ny * 0.13, e.ang, e.len + 0.26, 0.84, 0.26], level: S.topLevel(m) });
+      // straight pieces run exactly to the corner mitre (cornerSpan), so corners close without stubs or notches
+      const along = (sp, o) => [e.mx + e.dx * sp.shift + e.nx * o, e.my + e.dy * sp.shift + e.ny * o];
+      const spPanel = cornerSpan(e, -WALL, 0), spBand = cornerSpan(e, -0.02, 0.12), spBase = cornerSpan(e, -0.01, 0.09), spPar = cornerSpan(e, -0.26, 0);
+      { const [px, py] = along(spPar, -0.13); parapets.push({ item: [px, m.top + 0.42, py, e.ang, spPar.len, 0.84, 0.26], level: S.topLevel(m) }); }
       const bays = !approx && e.len >= 2.4 ? Math.max(1, Math.floor(e.len / tier.bay)) : 0;
       const bw = bays ? e.len / bays : 0;
       const ww = Math.min(tier.ww[1], bw * tier.ww[0]), wh = Math.min(tier.wh[1], fh * tier.wh[0]);
@@ -117,11 +122,11 @@ export function buildBuilding(THREE, entry, mat) {
         const y0 = m.base + f * fh, y1 = f === nLev - 1 ? m.top : y0 + fh, lvl = L0 + f;
         const ya = Math.max(y0, pb);
         if (y1 - ya < 0.05) continue;
-        add(b, 'panels', [e.mx - e.nx * WALL / 2, (ya + y1) / 2, e.my - e.ny * WALL / 2, out, e.len + WALL, y1 - ya, WALL], lvl);
+        { const [px, py] = along(spPanel, -WALL / 2); add(b, 'panels', [px, (ya + y1) / 2, py, out, spPanel.len, y1 - ya, WALL], lvl); }
         if (approx || y0 < pb - 0.01 || y0 + fh > m.top + 0.05) continue;
         const ground = f === 0 && y0 < 0.5;
-        if (f > 0) add(b, 'bands', [e.mx + e.nx * 0.05, y0, e.my + e.ny * 0.05, e.ang, e.len + 0.1, 0.24, 0.14], lvl);
-        if (ground) add(b, 'base', [e.mx + e.nx * 0.04, 0.36, e.my + e.ny * 0.04, e.ang, e.len + 0.08, 0.72, 0.1], lvl);
+        if (f > 0) { const [px, py] = along(spBand, 0.05); add(b, 'bands', [px, y0, py, e.ang, spBand.len, 0.24, 0.14], lvl); }
+        if (ground) { const [px, py] = along(spBase, 0.04); add(b, 'base', [px, 0.36, py, e.ang, spBase.len, 0.72, 0.1], lvl); }
         for (let k = 0; k < bays; k++) {
           const t = (k + 0.5) / bays;
           const x = e.ax + e.dx * e.len * t, y = e.ay + e.dy * e.len * t;
@@ -223,7 +228,8 @@ export function buildBuilding(THREE, entry, mat) {
       if (y >= plan.yb - 0.05 && y <= plan.yt + SLAB + 0.05) ys.push(y - SLAB);
     }
     if (!ys.length) continue;
-    const slabs = new THREE.InstancedMesh(keep(extrude(THREE, m.rings, SLAB)), [mat('floor'), mat('slabEdge')], ys.length);
+    // inset a few centimetres: a slab edge in the façade's own plane z-fights with it (stripes along every floor line)
+    const slabs = new THREE.InstancedMesh(keep(extrude(THREE, m.rings.map((r, ri) => insetRing(r, 0.05, ri)), SLAB)), [mat('floor'), mat('slabEdge')], ys.length);
     ys.forEach((y, i) => slabs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, y, 0)));
     slabs.castShadow = slabs.receiveShadow = true;
     structure(slabs);
@@ -233,7 +239,7 @@ export function buildBuilding(THREE, entry, mat) {
   const cutawayAt = (key) => {
     if (!cutaways.has(key)) {
       const c = plan.corners.find((x) => x.key === key);
-      const built = buildCutaway(THREE, plan, c, bodies, mat);
+      const built = buildCutaway(THREE, plan, c, bodies, mat, applies);
       built.corner = c;
       built.group.userData.cornerKey = key;
       interior.add(built.group);
@@ -300,9 +306,12 @@ export function buildBuilding(THREE, entry, mat) {
     return Math.max(0, d - 0.1);
   };
   const keepOut = [];                                // segments trees stay clear of: [x0, y0, x1, y1, radius]
+  const targets = {};                                // site objects and areas a finding's callout points at (see ITEM_TARGETS)
   if (entrance) {
     const len = toPadEdge(entrance.mx, entrance.my, entrance.nx, entrance.ny);
-    site.add(flat([entrance.mx + entrance.nx * len / 2, 0, entrance.my + entrance.ny * len / 2, entrance.ang, 2.4, 0.04, len], mat('paving')));
+    const walk = [entrance.mx + entrance.nx * len / 2, 0, entrance.my + entrance.ny * len / 2, entrance.ang, 2.4, 0.04, len];
+    site.add(flat(walk, mat('paving')));
+    targets.walkway = boxTarget(THREE, [walk[0], 0.1, walk[2], walk[3], walk[4], 0.2, walk[6]]);
     site.add(flat([entrance.mx + entrance.nx * 1.4, 0.02, entrance.my + entrance.ny * 1.4, entrance.ang, 5.0, 0.06, 2.8], mat('paving')));
     keepOut.push([entrance.mx, entrance.my, entrance.mx + entrance.nx * len, entrance.my + entrance.ny * len, 3.4]);
   }
@@ -319,18 +328,243 @@ export function buildBuilding(THREE, entry, mat) {
       if (!inBuilding(x, y, 2.6) && !inContext(x, y)) { wastePos = [x, y]; wasteAng = garage.ang; break; }
     }
   }
-  if (!wastePos) wastePos = outsideAlong(bodies, F.cx, F.cy, ex, ey, 2.5);
-  // (waste and parking are shown inside the cutaway; the site keeps only the driveway)
+  if (!wastePos) { wastePos = outsideAlong(bodies, F.cx, F.cy, ex, ey, 2.5); wasteAng = wa + Math.PI / 2; }
+  // the outdoor waste enclosure: a paved pad, a low screen wall on three sides, carts (the indoor waste
+  // room is in the cutaway). Its carts take the rating of the outdoor garbage storage item.
+  {
+    const [wx, wy] = wastePos, ca = Math.cos(wasteAng), sa = Math.sin(wasteAng);
+    const at = (u, v) => [wx + ca * u - sa * v, wy + sa * u + ca * v];
+    const W2 = 1.7, D2 = 1.1, hw = 1.25;
+    site.add(flat([wx, 0.0, wy, wasteAng, W2 * 2 + 0.3, 0.06, D2 * 2 + 0.3], mat('paving')));
+    const walls = [[0, D2, W2 * 2, 0.16], [-W2, 0, 0.16, D2 * 2], [W2, 0, 0.16, D2 * 2]].map(([u, v, su, sv]) => { const [x, y] = at(u, v); return [x, hw / 2, y, wasteAng, su, hw, sv]; });
+    const screen = instanced(walls, mat('concrete', 'grounds'));
+    screen.castShadow = screen.receiveShadow = true;
+    screen.userData = { zone: 'grounds', spot: 'extWaste' };
+    pickables.push(screen);
+    site.add(screen);
+    const carts = [-1.05, 0, 1.05].map((u, i) => { const [x, y] = at(u, D2 * 0.25); return [x, 0.55, y, wasteAng, 0.8, 1.0, 1.0, i]; });
+    for (const [name, list] of [['bin', carts.filter((c) => c[7] !== 2)], ['binAlt', carts.filter((c) => c[7] === 2)]]) {
+      const m = instanced(list.map((c) => c.slice(0, 7)), mat(name, 'grounds:extWaste'));
+      m.castShadow = m.receiveShadow = true;
+      m.userData = { zone: 'grounds', spot: 'extWaste' };
+      pickables.push(m);
+      site.add(m);
+    }
+    targets.extWaste = boxTarget(THREE, [wx, hw / 2, wy, wasteAng, W2 * 2 + 0.2, hw + 0.1, D2 * 2 + 0.2]);
+  }
   const bins = [[wastePos[0], 0, wastePos[1]]];
   keepOut.push([wastePos[0], wastePos[1], wastePos[0], wastePos[1], 4.5]);
-  // records layer: a row of tiles in front of the far half of the street façade (always in view), clear of
-  // the entrance walk
+  // records layer: the inspection board in front of the far half of the street façade, clear of the
+  // entrance walk. board.js tests each candidate spot against the real footprint (with clearance for
+  // balconies and canopies) and keeps it out of recesses where a projecting wing would hide part of it.
   const eu = entrance ? (entrance.mx - F.cx) * ex + (entrance.my - F.cy) * ey : 0;   // entrance position along +e
-  const ru = Math.min(eu - 9.5, -Math.max(4, (sgn > 0 ? -pu0 : pu1) * 0.45));
-  const recBase = outsideAlong(bodies, F.cx + ex * ru, F.cy + ey * ru, sx, sy, 3.0);
-  const recAt = recBase;
-  const recAng = Math.atan2(ey, ex);
-  keepOut.push([recAt[0] - ex * 8, recAt[1] - ey * 8, recAt[0] + ex * 8, recAt[1] + ey * 8, 3.2]);
+  const near = -Math.max(4, (sgn > 0 ? -pu0 : pu1) * 0.45), farEnd = sgn > 0 ? pu0 : -pu1;
+  const ru = Math.min(eu - 9.5, near);
+  const offsets = [ru, ru - 3, ru + 3, ru - 6, ru + 6, (ru + farEnd) / 2, farEnd + 2, ru + 9, ru + 12].filter((d, i, a) => a.indexOf(d) === i);
+  const onSite = (x, y) => {
+    const du = (x - F.cx) * F.ux + (y - F.cy) * F.uy, dv = (x - F.cx) * F.vx + (y - F.cy) * F.vy;
+    return du > M.u0 + 0.5 && du < M.u1 - 0.5 && dv > M.v0 + 0.5 && dv < M.v1 - 0.5;
+  };
+  const avoid = entrance ? [[entrance.mx, entrance.my, entrance.mx + entrance.nx * 14, entrance.my + entrance.ny * 14, 2.6]] : [];
+  avoid.push([wastePos[0], wastePos[1], wastePos[0], wastePos[1], 4]);
+  const board = placeBoard({ origin: [F.cx, F.cy], along: [ex, ey], out: [sx, sy], offsets, bodies, context: ctxRings, avoid, onSite, hull: convexHull(allPts) });
+  const recAt = board.at;
+  const recAng = board.ang;
+  const recBx = Math.cos(recAng), recBy = Math.sin(recAng);
+  // the board's face, toward the reader: nothing (trees, site features) may stand in the strip in front of it
+  const recN = (() => { const dx = recAt[0] - board.wall[0], dy = recAt[1] - board.wall[1], l = Math.hypot(dx, dy); return l > 0.1 ? [dx / l, dy / l] : [sx, sy]; })();
+  keepOut.push([recAt[0] - recBx * 8, recAt[1] - recBy * 8, recAt[0] + recBx * 8, recAt[1] + recBy * 8, 3.2]);
+  for (const u of [-1.6, 0, 1.6]) keepOut.push([recAt[0] + recBx * u, recAt[1] + recBy * u, recAt[0] + recBx * u + recN[0] * 18, recAt[1] + recBy * u + recN[1] * 18, 2.8]);
+
+  // which way a site feature should face: toward both the default view and the cutaway (which opens the
+  // corner the default view faces), so its callout lands where the reader can see it
+  const hc = plan.corners.find((c) => c.key === plan.home);
+  let ox = -(hc.bHat[0] * 0.8 + hc.aHat[0] * 0.6) + view.dx, oy = -(hc.bHat[1] * 0.8 + hc.aHat[1] * 0.6) + view.dy;
+  { const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol; }
+  const taken = [];                                  // site features placed so far: [x, y, radius]
+  let yardSpot = null;                               // the lawn: { x, y, ang, nx, ny, L, D }
+
+  // the grounds: a lawn beside the building. An ILLUSTRATIVE area: the data rates "the grounds" without saying where on the lot.
+  {
+    let far = 0, yard = null;
+    // every open stretch of the outside walls is a candidate: a lawn just outside it, clear of the building,
+    // neighbouring massing, the entrance walk, the waste enclosure and the board. The one facing the default
+    // view best wins, so the grounds' callout lands where the reader can see it (the "street" side can be
+    // built up: neighbouring massing stands right against some buildings).
+    let best = -Infinity, yardAng = recAng, yardN = [sx, sy];
+    for (const e of wallEdges(main.rings)) {
+      if (e.hole || e.len < 4) continue;
+      for (const t of [0.5, 0.3, 0.7]) for (const mg of [1.0, 2.4]) {
+        const px = e.ax + e.dx * e.len * t, py = e.ay + e.dy * e.len * t;
+        const cx = px + e.nx * (mg + 1.6), cy = py + e.ny * (mg + 1.6);
+        const L = Math.min(7, e.len * 0.8);
+        const ends = [[cx + e.dx * L / 2, cy + e.dy * L / 2], [cx - e.dx * L / 2, cy - e.dy * L / 2], [cx, cy]];
+        if (ends.some(([x, y]) => inBuilding(x, y, 1.6) || inContext(x, y, 0.8))) continue;
+        if (entrance && segDist(cx, cy, entrance.mx, entrance.my, entrance.mx + entrance.nx * 12, entrance.my + entrance.ny * 12) < 4.2) continue;
+        if (segDist(wastePos[0], wastePos[1], ends[0][0], ends[0][1], ends[1][0], ends[1][1]) < 5) continue;   // the whole lawn clear of the enclosure
+        if (segDist(cx, cy, recAt[0] - ex * 2.5, recAt[1] - ey * 2.5, recAt[0] + ex * 2.5, recAt[1] + ey * 2.5) < 5) continue;
+        const sc = e.nx * ox + e.ny * oy - mg * 0.05 - Math.abs(t - 0.5) * 0.2;
+        if (sc > best) { best = sc; yard = [cx, cy]; yardAng = e.ang; yardN = [e.nx, e.ny]; far = L / 0.6; }
+      }
+    }
+    if (yard) {
+      const L = Math.min(7, Math.max(4, far * 0.6));
+      const lawn = [yard[0], -0.005, yard[1], yardAng, L, 0.05, 3.2];
+      const m = flat(lawn, mat('lawn'));
+      m.userData = { zone: 'grounds' };
+      delete m.raycast;
+      pickables.push(m);
+      site.add(m);
+      targets.yard = boxTarget(THREE, [yard[0], 0.05, yard[1], yardAng, L, 0.1, 3.2]);
+      keepOut.push([yard[0], yard[1], yard[0], yard[1], 4.5]);
+      taken.push([yard[0], yard[1], Math.hypot(L, 3.2) / 2]);
+      yardSpot = { x: yard[0], y: yard[1], ang: yardAng, nx: yardN[0], ny: yardN[1], L, D: 3.2 };
+    }
+  }
+
+  // ---- amenities and grounds features: each stands for one inspection item and takes its rating's colour.
+  // Gated ones (pool, patio, shed, fence, retaining wall, catch basin, drop box) are drawn only where this
+  // building's records rate that item; all are ILLUSTRATIVE in where they stand. Each is placed in open
+  // ground: clear of the building (with room for balconies), neighbouring massing, the site edge, the
+  // entrance walk, the waste enclosure, the inspection board and every feature placed before it.
+  const clearOf = (x, y, r) => !taken.some(([tx, ty, tr]) => Math.hypot(x - tx, y - ty) < tr + r + 0.6);
+  const segTo = (x, y) => [
+    entrance ? segDist(x, y, entrance.mx, entrance.my, entrance.mx + entrance.nx * 12, entrance.my + entrance.ny * 12) : Infinity,
+    Math.hypot(x - wastePos[0], y - wastePos[1]),
+    Math.min(segDist(x, y, recAt[0] - recBx * 2.8, recAt[1] - recBy * 2.8, recAt[0] + recBx * 2.8, recAt[1] + recBy * 2.8),
+      segDist(x, y, recAt[0], recAt[1], recAt[0] + recN[0] * 14, recAt[1] + recN[1] * 14) + 0.5),   // and its line of sight
+  ];
+  const openGround = (cx, cy, dx, dy, L, Dp) => {
+    const r = Math.hypot(L, Dp) / 2, nx = -dy, ny = dx;
+    const pts = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].map(([i, j]) => [cx + dx * L / 2 * i + nx * Dp / 2 * j, cy + dy * L / 2 * i + ny * Dp / 2 * j]);
+    if (pts.some(([x, y]) => inBuilding(x, y, 1.2) || inContext(x, y, 0.8) || !onSite(x, y))) return false;
+    const [dw, dWaste, dBoard] = segTo(cx, cy);
+    return dw > 2.4 + r && dWaste > 3 + r && dBoard > 3.5 + r && clearOf(cx, cy, r);
+  };
+  // the best open spot of size L (along a wall) × Dp (out from it), facing the view if it can
+  function findSpot(L, Dp, margins = [1.2, 2.6, 4.2]) {
+    let best = -Infinity, out = null;
+    for (const e of wallEdges(main.rings)) {
+      if (e.hole || e.len < 2.5) continue;
+      for (const t of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const mg of margins) {
+        const px = e.ax + e.dx * e.len * t, py = e.ay + e.dy * e.len * t;
+        const cx = px + e.nx * (mg + Dp / 2), cy = py + e.ny * (mg + Dp / 2);
+        if (!openGround(cx, cy, e.dx, e.dy, L, Dp)) continue;
+        const sc = e.nx * ox + e.ny * oy - mg * 0.04 - Math.abs(t - 0.5) * 0.15;
+        if (sc > best) { best = sc; out = { x: cx, y: cy, ang: e.ang, nx: e.nx, ny: e.ny, dx: e.dx, dy: e.dy }; }
+      }
+    }
+    if (out) { taken.push([out.x, out.y, Math.hypot(L, Dp) / 2]); keepOut.push([out.x, out.y, out.x, out.y, Math.hypot(L, Dp) / 2 + 1.5]); }
+    return out;
+  }
+  // pieces in a spot's frame: [u along, height centre, v out, su, sy, sv] -> site boxes
+  const inFrame = (sp, list) => list.map(([u, y, v, su, sy, sv]) => [sp.x + Math.cos(sp.ang) * u - Math.sin(sp.ang) * v, y, sp.y + Math.sin(sp.ang) * u + Math.cos(sp.ang) * v, sp.ang, su, sy, sv]);
+  function feature(spot, zone, list, name) {
+    const m = instanced(list, mat(name, `${zone}:${spot}`));
+    m.castShadow = m.receiveShadow = true;
+    m.userData = { zone, spot };
+    pickables.push(m);
+    site.add(m);
+    return m;
+  }
+  const featureTarget = (sp, [u, y, v, su, sy, sv]) => boxTarget(THREE, inFrame(sp, [[u, y, v, su, sy, sv]])[0]);
+  // (a spot's `ang` runs along its wall and v points away from the building: the frame's v axis is the
+  // wall's outward normal when the angle's sine/cosine rotate (0, 1) onto it)
+  const spotOf = (sp) => ({ ...sp, ang: Math.atan2(sp.ny, sp.nx) - Math.PI / 2 });
+
+  if (applies.has('pool')) {
+    const sp0 = findSpot(7.2, 4.4);
+    if (sp0) {
+      const sp = spotOf(sp0);
+      site.add(flat(inFrame(sp, [[0, 0.0, 0, 7.2, 0.06, 4.4]])[0], mat('paving')));
+      feature('pool', 'grounds', inFrame(sp, [[0, 0.045, 0, 5.8, 0.03, 3.0]]), 'pool');
+      feature('pool', 'grounds', inFrame(sp, [[0, 0.06, 1.6, 6.0, 0.06, 0.2], [0, 0.06, -1.6, 6.0, 0.06, 0.2], [3.0, 0.06, 0, 0.2, 0.06, 3.4], [-3.0, 0.06, 0, 0.2, 0.06, 3.4]]), 'concrete');
+      targets.pool = featureTarget(sp, [0, 0.25, 0, 6.3, 0.5, 3.5]);
+    }
+  }
+  if (applies.has('amenity')) {
+    const sp0 = findSpot(4.4, 3.2);
+    if (sp0) {
+      const sp = spotOf(sp0);
+      site.add(flat(inFrame(sp, [[0, 0.0, 0, 4.4, 0.06, 3.2]])[0], mat('paving')));
+      feature('amenity', 'grounds', inFrame(sp, [[-1.0, 0.25, 0.9, 1.6, 0.42, 0.45], [1.0, 0.25, 0.9, 1.6, 0.42, 0.45], [0, 0.38, -0.4, 1.1, 0.7, 1.1]]), 'trim');
+      targets.amenity = featureTarget(sp, [0, 0.4, 0, 4.4, 0.8, 3.2]);
+    }
+  }
+  if (applies.has('shed')) {
+    const sp0 = findSpot(2.6, 2.2, [2.0, 3.6]);
+    if (sp0) {
+      const sp = spotOf(sp0);
+      feature('shed', 'grounds', inFrame(sp, [[0, 1.0, 0, 2.6, 2.0, 2.2]]), 'concrete');
+      feature('shed', 'grounds', inFrame(sp, [[0, 2.08, 0, 2.9, 0.16, 2.5]]), 'roofEdge');
+      targets.shed = featureTarget(sp, [0, 1.1, 0, 3.0, 2.3, 2.6]);
+    }
+  }
+  // the fence runs along the far edge of the lawn, the retaining wall holds a bed at one end of it
+  if (applies.has('fence')) {
+    let sp = null, L = 5;
+    if (yardSpot) {
+      sp = { ...yardSpot, ang: Math.atan2(yardSpot.ny, yardSpot.nx) - Math.PI / 2 }; L = yardSpot.L;
+      // along the lawn's far edge, unless that would cross the entrance walk or stand on neighbouring massing
+      const ends = inFrame(sp, [[-L / 2, 0, yardSpot.D / 2 + 0.25, 0, 0, 0], [L / 2, 0, yardSpot.D / 2 + 0.25, 0, 0, 0], [0, 0, yardSpot.D / 2 + 0.25, 0, 0, 0]]).map((q) => [q[0], q[2]]);
+      const walk = entrance ? (x, y) => segDist(x, y, entrance.mx, entrance.my, entrance.mx + entrance.nx * 30, entrance.my + entrance.ny * 30) < 1.6 : () => false;
+      const crosses = entrance && segCross(ends[0], ends[1], [entrance.mx, entrance.my], [entrance.mx + entrance.nx * 30, entrance.my + entrance.ny * 30]);
+      // nor stand in front of the inspection board
+      const sight = [recAt, [recAt[0] + recN[0] * 14, recAt[1] + recN[1] * 14]];
+      const blocksBoard = segCross(ends[0], ends[1], ...sight) || ends.some(([x, y]) => segTo(x, y)[2] < 3);
+      if (crosses || blocksBoard || ends.some(([x, y]) => walk(x, y) || inContext(x, y, 0.3) || !onSite(x, y))) sp = null;
+    }
+    if (!sp) { const s0 = findSpot(5, 0.6); if (s0) { sp = spotOf(s0); L = 5; } }
+    if (sp) {
+      const v = yardSpot && L === yardSpot.L && sp.x === yardSpot.x ? yardSpot.D / 2 + 0.25 : 0;
+      const posts = [];
+      for (let u = -L / 2; u <= L / 2 + 1e-6; u += L / Math.max(2, Math.round(L / 1.6))) posts.push([u, 0.55, v, 0.08, 1.1, 0.08]);
+      feature('fence', 'grounds', inFrame(sp, [...posts, [0, 0.95, v, L, 0.05, 0.04], [0, 0.45, v, L, 0.05, 0.04]]), 'metal');
+      targets.fence = featureTarget(sp, [0, 0.6, v, L + 0.2, 1.25, 0.35]);
+    }
+  }
+  if (applies.has('retaining')) {
+    let sp = null, u = 0, D = 3.2;
+    if (yardSpot) { sp = { ...yardSpot, ang: Math.atan2(yardSpot.ny, yardSpot.nx) - Math.PI / 2 }; u = yardSpot.L / 2 + 0.6; D = yardSpot.D; }
+    if (sp && !openGround(...inFrame(sp, [[u, 0, 0, 0, 0, 0]])[0].filter((_, i) => i === 0 || i === 2), Math.cos(sp.ang), Math.sin(sp.ang), 1.2, D)) sp = null;
+    if (!sp) { const s0 = findSpot(3.2, 1.2); if (s0) { sp = spotOf(s0); u = 0; D = 3.2; } }
+    if (sp) {
+      feature('retaining', 'grounds', inFrame(sp, [[u, 0.3, 0, 0.3, 0.6, D]]), 'concrete');
+      site.add(flat(inFrame(sp, [[u + 0.55, 0.28, 0, 0.8, 0.56, D - 0.2]])[0], mat('lawn')));    // the bed it holds up
+      targets.retaining = featureTarget(sp, [u, 0.35, 0, 0.5, 0.8, D + 0.2]);
+      if (!yardSpot) taken.push([...inFrame(sp, [[u, 0, 0, 0, 0, 0]])[0].filter((_, i) => i === 0 || i === 2), D / 2]);
+    }
+  }
+  // at the entrance: the intercom beside the doors, a catch basin in the forecourt and the clothing drop
+  // box at its edge (without an entrance, the basin and the box find open ground like the rest)
+  if (entrance) {
+    const e = { x: entrance.mx, y: entrance.my, ang: Math.atan2(entrance.ny, entrance.nx) - Math.PI / 2 };
+    feature('intercom', 'systems', inFrame(e, [[1.65, 1.35, 0.1, 0.3, 0.44, 0.1]]), 'panel');
+    targets.intercom = featureTarget(e, [1.65, 1.35, 0.12, 0.5, 0.64, 0.3]);
+  }
+  if (applies.has('drains')) {
+    let sp = entrance ? { x: entrance.mx, y: entrance.my, ang: Math.atan2(entrance.ny, entrance.nx) - Math.PI / 2 } : null, at = [1.7, 2.2];
+    if (!sp) { const s0 = findSpot(1.2, 1.2); if (s0) { sp = spotOf(s0); at = [0, 0]; } }
+    if (sp) {
+      feature('drains', 'grounds', inFrame(sp, [[at[0], 0.065, at[1], 0.6, 0.03, 0.6]]), 'equipmentDark');
+      targets.drains = featureTarget(sp, [at[0], 0.15, at[1], 1.0, 0.3, 1.0]);
+    }
+  }
+  if (applies.has('dropBox')) {
+    let sp = null, at = [0, 0];
+    if (entrance) {
+      const e = { x: entrance.mx, y: entrance.my, ang: Math.atan2(entrance.ny, entrance.nx) - Math.PI / 2 };
+      for (const u of [-3.3, 3.3]) {
+        const [x, , y] = inFrame(e, [[u, 0, 1.6, 0, 0, 0]])[0];
+        if (!inBuilding(x, y, 0.5) && !inContext(x, y, 0.5) && clearOf(x, y, 0.7)) { sp = e; at = [u, 1.6]; taken.push([x, y, 0.7]); break; }
+      }
+    }
+    if (!sp) { const s0 = findSpot(1.2, 1.0); if (s0) sp = spotOf(s0); }
+    if (sp) {
+      feature('dropBox', 'grounds', inFrame(sp, [[at[0], 0.8, at[1], 1.0, 1.6, 0.8]]), 'paint');
+      targets.dropBox = featureTarget(sp, [at[0], 0.85, at[1], 1.2, 1.8, 1.0]);
+    }
+  }
 
   // a few trees on the base, clear of the building, neighbours, paths and the data layers, and only on the
   // side away from the default camera so they never stand in front of the façade
@@ -387,13 +621,14 @@ export function buildBuilding(THREE, entry, mat) {
   const hull = convexHull(allPts).map(([x, y]) => [x, -y]);
   const siteFrame = bins.map(([x, , y]) => [x, 2, -y]);
   if (entrance) siteFrame.push([entrance.mx + entrance.nx * 2.2, 3, -(entrance.my + entrance.ny * 2.2)]);
+  for (const t of [targets.yard, targets.extWaste]) if (t) for (const p of t.corners) siteFrame.push([p.x, Math.max(1, p.y), p.z]);
 
   return {
     root, facadeRoot, roofRoot, interior, site, outline: outlineLines, buckets, context, pickables, approx,
     // the records sheet stands on the street side; `wall` is the façade point its leader line meets
-    records: { at: recAt, ang: recAng, wall: [recAt[0] - sx * 3, recAt[1] - sy * 3] },
+    records: { at: recAt, ang: recAng, wall: board.wall, fits: board.fits, hull: !!board.hull },
     H: S.H, storeys: S.storeys, fh, tier: tierName, bounds: bb, axis: wa, view, plantTop, hull, siteFrame,
-    plan, cutawayAt,
+    plan, cutawayAt, targets,
     dispose() {
       for (const c of cutaways.values()) c.dispose();
       own.forEach((g) => g.dispose());
@@ -442,7 +677,7 @@ export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, 
   g.add(sheet);
   const n = Math.max(items.length, 1);
   const cols = Math.min(5, n), rows = Math.ceil(n / cols);
-  const ts = 0.6, gap = 0.14, pad = 0.28, head = 0.26;
+  const ts = 0.82, gap = 0.14, pad = 0.28, head = 0.3;     // tiles big enough to read their icon and name
   const bw = cols * ts + (cols - 1) * gap + pad * 2, bh = rows * ts + (rows - 1) * gap + pad * 2 + head;
   const y0 = 1.0;
   const add = (material, x, y, z, sx, sy, sz, data) => {
@@ -472,12 +707,20 @@ export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, 
   const leader = new THREE.LineSegments(lg, leaderMat);
   leader.raycast = () => {};
   g.add(leader);
+  g.userData.board = sheet;          // the board itself (its bounds leave out the leader line to the façade)
   g.userData.dispose = () => own.forEach((x) => x.dispose());
   g.userData.top = new THREE.Vector3(rec.at[0], topY, -rec.at[1]);
   return g;
 }
 
 // ---- helpers ------------------------------------------------------------------------------------------
+// A callout target: an oriented box (item = [x, y, z, angle, sx, sy, sz] in the data frame, y = height).
+// do segments p0–p1 and q0–q1 cross?
+function segCross(p0, p1, q0, q1) {
+  const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  return o(p0, p1, q0) !== o(p0, p1, q1) && o(q0, q1, p0) !== o(q0, q1, p1);
+}
+function boxTarget(THREE, item) { return cornersTarget(THREE, compose(THREE, item)); }
 function compose(THREE, [x, y, z, a, sx, sy, sz]) {
   // `a` is an angle in the data frame (from east, counter-clockwise seen from above); Three's Z points south
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, -z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(sx, sy, sz));

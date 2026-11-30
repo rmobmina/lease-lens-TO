@@ -18,7 +18,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { buildBuilding, buildRecordSheet } from './building.js';
+import { cornersTarget } from './rooms.js';
+import { createBoardView } from './board-view.js';
 import { createMaterials } from './materials.js';
 import { createAnnotations } from './annotations.js';
 import { fitView, pushOutside } from './framing.js';
@@ -37,7 +42,7 @@ const DIM = 0.42;                // how far unselected rooms fade toward the sky
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-export function createXrayScene(container, { onSelect, onHover, onItem, onItemHover, onContextLost, palette, reducedMotion }) {
+export function createXrayScene(container, { onSelect, onHover, onItem, onItemHover, onFinding, onContextLost, palette, reducedMotion }) {
   const canvasWrap = document.createElement('div');
   canvasWrap.className = 'xr-canvas';
   const chip = document.createElement('div');
@@ -45,7 +50,19 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   chip.hidden = true;
   chip.setAttribute('aria-hidden', 'true');
   container.append(canvasWrap, chip);
-  const notes = createAnnotations(container, { onSelect: (z) => onSelect(z === state.selected ? null : z), onHover: (z) => setHover(z) });
+  // the overlay board's tiles: selecting one opens its item in the side panel, hovering one lights its row
+  const boardView = createBoardView(container, {
+    onPick: (col) => { if (state.items.has(col)) onItem?.(col, 'records'); },
+    onHover: (col) => onItemHover?.(col),
+  });
+  // a category callout selects (or clears) its category; a finding callout ("t:<target>") selects its finding
+  const notes = createAnnotations(container, {
+    onSelect: (k) => {
+      if (k.startsWith('t:')) { const g = state.groups.get(k); if (g) onFinding?.(g.items.some((f) => f.col === state.finding) ? null : g.items[0].col); return; }
+      onSelect(k === state.selected ? null : k);
+    },
+    onHover: (k) => { if (k?.startsWith('t:')) { state.hotTarget = k; requestRender(); } else { if (state.hotTarget) { state.hotTarget = null; requestRender(); } setHover(k); } },
+  });
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -90,7 +107,12 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       m.clippingPlanes = planes;
       m.clipIntersection = true;
       m.clipShadows = true;
-      if (m.isMeshStandardMaterial) m.side = THREE.DoubleSide;   // cut walls show their inner faces
+      if (m.isMeshStandardMaterial) {
+        m.side = THREE.DoubleSide;           // cut walls show their inner faces
+        // …but a double-sided material also draws both faces into the shadow map, so every lit wall shadows
+        // itself (acne: patchy, blotchy façades). Only back faces cast, as for an ordinary single-sided material.
+        m.shadowSide = THREE.BackSide;
+      }
       m.needsUpdate = true;
     }
   }
@@ -122,12 +144,17 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     items: new Map(),                // every record tile's item: col -> { label, text, zone }
     spots: new Map(),                // rated objects: object -> { zone, label, cls, items: [{ col, label, text }] }
     hotSpot: null,                   // the object hovered, or whose item is hovered in the list
+    findings: [],                    // the selected category's findings: [{ col, label, num, max, target, area, zone }]
+    finding: null,                   // the finding chosen (an item column), or null
+    groups: new Map(),               // callout key "t:<target>" -> { key, target, items } (findings sharing a target)
+    hotTarget: null,                 // the finding callout under the pointer
+    facadePick: {},                  // façade target -> index of the instance its callout points at
   };
 
   // ---- building --------------------------------------------------------------------------------------
-  function setBuilding(entry) {
+  function setBuilding(entry, opts = {}) {
     clearBuilding();
-    const b = buildBuilding(THREE, entry, mat);
+    const b = buildBuilding(THREE, entry, mat, opts);
     state.building = b;
     scene.add(b.root);
     const bb = b.bounds;
@@ -137,6 +164,8 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     camera.far = span * 4;
     camera.updateProjectionMatrix();
     b.R = R;
+    b.facadeTargets = facadeTargets(b);
+    state.facadePick = {};
     state.open = 0;
     state.pending = null;
     useCorner(b.plan.home);
@@ -172,7 +201,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       if (!m.userData.tile) return;
       m.userData.baseScale ??= m.scale.clone();
       m.scale.copy(m.userData.baseScale);
-      if (m.userData.item === col) m.scale.set(m.userData.baseScale.x * 1.22, m.userData.baseScale.y * 1.22, m.userData.baseScale.z * 2);
+      if (m.userData.item === col) m.scale.set(m.userData.baseScale.x * 1.08, m.userData.baseScale.y * 1.08, m.userData.baseScale.z * 2);   // proud of the board, clear of its neighbours
     });
     requestRender();
   }
@@ -180,9 +209,12 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   function indexItems() {
     state.items = new Map((state.records ?? []).map((i) => [i.col, { ...i, zone: 'records' }]));
   }
-  const tileVariant = (it) => (it.num != null ? `${it.cls}:${it.num}` : it.cls);
+  const tileVariant = (it) => `${it.cls}:${it.num ?? ''}:${it.col}`;
   function setRecords(items) {
     state.records = items;
+    tileTargets.clear();
+    boardPts = null;
+    boardView.build(items);
     indexItems();
     if (!state.building) return;
     clearSheet();
@@ -205,6 +237,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const b = state.building;
     state.corner = key;
     state.cut = b.cutawayAt(key);
+    if (state.findings.length) setFindings(state.findings);   // a corner's rooms may hold a little less
     for (const o of b.interior.children) if (o.userData.cornerKey) o.visible = o.userData.cornerKey === key && state.open > 0.001;
     kit.applyPalette(state.palette, state.statuses);   // the first stack built creates the room materials
   }
@@ -321,48 +354,108 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (!b) return;
     state.atHome = false;
     if (!zone) return frameHome(true, 'azimuth');
+    if (state.finding && frameFinding()) return;
     if (zone === 'exterior') {
       const a = homeAngles('exterior'), cur = currentSpherical();
       return fitTo(modelPoints('exterior'), state.home ? cur.theta : a.theta, a.phi, 800);
     }
-    if (zone === 'records') {
-      if (!state.sheet) return frameHome(true, 'azimuth');
-      // the sheet itself with a few metres around it (its leader runs to the façade behind), seen face-on
-      // from the side away from the building (tiles are on both faces), turned a little toward the building
-      const box = new THREE.Box3().setFromObject(state.sheet);
-      const sc = box.getCenter(new THREE.Vector3());
-      box.expandByVector(new THREE.Vector3(2.2, 0, 2.2));
-      box.min.y = 0; box.max.y += 1.6;
-      const pts = boxPoints(box);
-      // outward: from the sheet's anchor on the façade toward the sheet (data frame y → world −z)
-      const r = b.records, n = new THREE.Vector3(r.at[0] - r.wall[0], 0, -(r.at[1] - r.wall[1])).normalize();
-      const face = Math.atan2(n.x, n.z), h = homeAngles('exterior').theta;
-      const turn = Math.sign(Math.sin(h - face)) * THREE.MathUtils.degToRad(22);   // only if face-on is blocked
-      // the first heading whose fitted camera is clear of the building (a sheet in a concave bay of the
-      // footprint can sit inside its convex hull); otherwise the wider view with the lower storeys
-      const phi = THREE.MathUtils.degToRad(88), d = THREE.MathUtils.degToRad;
-      for (const th of [face, face + turn, face - turn, face + 2.2 * turn, face - 2.2 * turn, h]) {
-        const fit = fitView(pts, { theta: th, phi, fov: camera.fov, aspect: camera.aspect, insets: safeInsets(), near: camera.near * 4 });
-        const cam = new THREE.Vector3().setFromSphericalCoords(Math.max(fit.distance, controls.minDistance), phi, th).add(new THREE.Vector3(...fit.target));
-        if (!pushOutside(fit.target, cam.toArray(), b.hull, topOf(), Math.max(1.5, b.fh * 0.7))) return fitTo(pts, th, phi, 800);
-      }
-      const wide = boxPoints(new THREE.Box3().setFromObject(state.sheet));
-      const low = Math.min(b.H, Math.max(3 * b.fh, 8));
-      for (const [x, z] of b.hull) wide.push([x, 0, z], [x, low, z]);
-      return fitTo(wide, h, d(68), 800);
-    }
-    const slot = state.cut?.slots.find((s) => s.zone === zone);
+    if (zone === 'records') return focusBoard();
+    let slot = state.cut?.slots.find((s) => s.zone === zone);
+    // a chosen finding whose object stands in another room (the corridor's lights are a Building systems
+    // item): that room is framed. One under a ceiling is seen from nearly level, so the ceiling shows.
+    const fg = state.finding ? groupOf(state.finding) : null;
+    const ft = fg && fg.target !== 'tile' ? targetBoxes(fg.target, fg.items[0].col) : null;
+    if (ft?.room) slot = state.cut.slots.find((s) => s.box.containsPoint(ft.center)) ?? slot;
     if (!slot) return frameHome(true, 'azimuth');
-    // the room itself with a margin of building around it (half a storey above and below, a bay to each
-    // side), looking into its long open side a little from above, so the floor's real outline reads
+    const ceiling = !!ft?.room && ft.center.y > slot.yf + slot.h * 0.75;
+    // the room with enough building around it to tell where it sits (a storey below, most of one above, a
+    // few metres to each side), plus the category's findings that are outside the room (the yard, the
+    // outdoor waste enclosure…), looking into its long open side a little from above
     const bx = slot.box.clone();
-    bx.min.y = Math.max(-0.4, bx.min.y - b.fh * 0.6);
-    bx.max.y += b.fh * 0.6;
-    const pad = Math.min(3, Math.max(1.2, bx.getSize(new THREE.Vector3()).length() * 0.12));
+    bx.min.y = Math.max(-0.4, bx.min.y - b.fh);
+    bx.max.y += b.fh * 0.8;
+    const pad = Math.min(4, Math.max(2, bx.getSize(new THREE.Vector3()).length() * 0.2));
     bx.expandByVector(new THREE.Vector3(pad, 0, pad));
+    const pts = boxPoints(bx);
+    const looks = [ft?.room ? anchorsOf({ ...ft, area: fg.area }) : [slot.anchor]];   // what the camera must see: the room (or the chosen object) and the findings outside it
+    for (const g of shownGroups()) {
+      const t = targetBoxes(g.target, g.items[0].col);
+      if (t && !t.room && g.target !== 'tile') {
+        for (const p of t.corners) pts.push([p.x, Math.max(0, p.y), p.z], [p.x, 0, p.z]);
+        looks.push(anchorsOf({ ...t, area: g.area }));
+      }
+    }
     const c = state.cut.corner;
     const ox = -(c.aHat[0] * 0.3 + c.bHat[0]), oz = c.aHat[1] * 0.3 + c.bHat[1];
-    fitTo(boxPoints(bx), Math.atan2(ox, oz), THREE.MathUtils.degToRad(74), 800);
+    const base = Math.atan2(ox, oz), phi = THREE.MathUtils.degToRad(74), d = THREE.MathUtils.degToRad;
+    // into the open corner first; turned a little if that leaves a finding (the lawn, the outdoor waste
+    // enclosure) behind the building. Otherwise the heading that sees the most of them.
+    let pick = [base, phi], most = -1;
+    const views = ceiling ? [0, 25, -25].flatMap((t) => [[t, 88], [t, 84]]) : looks.length > 1 ? [0, 25, -25, 45, -45].flatMap((t) => [[t, 74], [t, 62]]) : [[0, 74]];
+    for (const [turn, pd] of views) {
+      const th = base + d(turn), ph = d(pd);
+      const fit = fitView(pts, { theta: th, phi: ph, fov: camera.fov, aspect: camera.aspect, insets: safeInsets(), near: camera.near * 4 });
+      const cam = new THREE.Vector3().setFromSphericalCoords(Math.max(fit.distance, controls.minDistance), ph, th).add(new THREE.Vector3(...fit.target));
+      if (pushOutside(fit.target, cam.toArray(), b.hull, topOf(), Math.max(1.5, b.fh * 0.7))) continue;
+      const seen = looks.filter((ps) => ps.some((p) => !occludedFrom(cam, p))).length;
+      if (seen > most) { most = seen; pick = [th, ph]; }
+      if (seen === looks.length) break;
+    }
+    if (ceiling && most < 1) pick = [base, d(88)];
+    fitTo(pts, pick[0], pick[1], 800);
+  }
+  // Focus on the inspection board: its full bounds (header and every tile) with padding, from the first
+  // heading, face-on first, from which the camera is clear of the building AND sees every part of the board
+  // (sight lines tested against the façade and roof). If none does, face-on; the overlay then shows it whole.
+  function focusBoard() {
+    const b = state.building;
+    if (!state.sheet) return frameHome(true, 'azimuth');
+    const box = new THREE.Box3().setFromObject(state.sheet.userData.board);
+    box.expandByVector(new THREE.Vector3(0.9, 0.4, 0.9));
+    box.min.y = 0;
+    const pts = boxPoints(box);
+    const r = b.records, n = new THREE.Vector3(r.at[0] - r.wall[0], 0, -(r.at[1] - r.wall[1])).normalize();
+    const face = Math.atan2(n.x, n.z), d = THREE.MathUtils.degToRad;
+    const phi = d(82);
+    const samples = boardPoints();
+    // the board is small beside a tall building: let the camera come close enough to read its tiles (the
+    // zoom limit is set for the whole building; framing home sets it again)
+    controls.minDistance = Math.min(controls.minDistance, 5);
+    let outside = null;
+    for (const t of [0, 18, -18, 34, -34, 50, -50, 66, -66]) {
+      const th = face + d(t);
+      const fit = fitView(pts, { theta: th, phi, fov: camera.fov, aspect: camera.aspect, insets: safeInsets(), near: camera.near * 4 });
+      const cam = new THREE.Vector3().setFromSphericalCoords(Math.max(fit.distance, controls.minDistance), phi, th).add(new THREE.Vector3(...fit.target));
+      if (pushOutside(fit.target, cam.toArray(), b.hull, topOf(), Math.max(1.5, b.fh * 0.7))) continue;
+      outside ??= th;
+      if (samples.some((p) => occludedFrom(cam, p))) continue;
+      return fitTo(pts, th, phi, 800);
+    }
+    // no clear view: still never from inside the building (the overlay then shows the board whole)
+    return fitTo(pts, outside ?? face, phi, 800);
+  }
+  // Focus on one finding whose target is outside the rooms (on the façade or the grounds): the object with
+  // the ground under it and the part of the building beside it, so it reads where it sits. A target inside
+  // a room is framed with its room (focusZone). Returns false when there is nothing to frame.
+  function frameFinding() {
+    const b = state.building, g = groupOf(state.finding);
+    if (!g || g.target === 'tile') return false;
+    const t = targetBoxes(g.target, g.items[0].col) ?? (b.facadeTargets[g.target] ? anyFacade(g.target) : null);
+    if (!t || t.room) return false;
+    const bx = new THREE.Box3().setFromPoints(t.corners);
+    const pad = Math.max(3, bx.getSize(new THREE.Vector3()).length() * 0.5);
+    bx.expandByVector(new THREE.Vector3(pad, 0, pad));
+    bx.min.y = 0;
+    bx.max.y = Math.max(bx.max.y + b.fh * 0.8, Math.min(b.H, b.fh * 1.5));
+    const pts = boxPoints(bx);
+    for (const [x, z] of b.hull) if (Math.hypot(x - t.center.x, z - t.center.z) < pad + 14) pts.push([x, 0, z], [x, Math.min(b.H, b.fh * 2), z]);
+    const d = THREE.MathUtils.degToRad;
+    // a site feature with no face of its own (the pool, the shed): seen from beyond it, looking back at the
+    // building, so the building never stands between the camera and it
+    const away = new THREE.Vector3(t.center.x - (b.bounds.min.x + b.bounds.max.x) / 2, 0, t.center.z - (b.bounds.min.z + b.bounds.max.z) / 2);
+    const theta = t.normal ? Math.atan2(t.normal.x, t.normal.z) : away.length() > 1 ? Math.atan2(away.x, away.z) : state.home ? currentSpherical().theta : homeAngles('exterior').theta;
+    fitTo(pts, theta, t.normal ? d(72) : d(62), 800);
+    return true;
   }
   controls.addEventListener('start', () => { state.atHome = false; state.dragging = true; });
   controls.addEventListener('end', () => { state.dragging = false; });
@@ -434,7 +527,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     planes[5].normal.set(0, 1, 0); planes[5].constant = -P.yt;           // y < ceiling of the stack
   }
   // a point inside the open notch (its clipped geometry is invisible, so it can't be picked or occlude)
-  function inNotch(p) { return state.open > 0.01 && planes.every((pl) => pl.distanceToPoint(p) < 0); }
+  function inNotch(p, tol = 0) { return state.open > 0.01 && planes.every((pl) => pl.distanceToPoint(p) < tol); }
 
   // ---- appearance -------------------------------------------------------------------------------------------
   const tmpColor = new THREE.Color();
@@ -478,7 +571,8 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       const [z, spot] = String(m.userData.variant).split(':');
       if (!spot || !isNaN(+z) || !m.userData.baseColor) continue;
       m.color.copy(m.userData.baseColor).lerp(tmpColor.set(P.sky), state.dim[z] ?? 0);
-      if (m.emissive && m.userData.name !== 'light') { m.emissive.set(P.accent); m.emissiveIntensity = hot.has(spot) ? 0.22 : 0; }
+      // hovered: glow in its own rating colour, so emphasis never changes the colour it reads as
+      if (m.emissive && m.userData.name !== 'light') { m.emissive.set(P.rating[state.spots.get(spot)?.cls] ?? P.accent); m.emissiveIntensity = hot.has(spot) ? 0.22 : 0; }
     }
     // the façade's rated parts take their rating colours while the exterior is the category chosen
     const facadeSpot = { glass: 'windows', facade: 'walls', facadeApprox: 'walls', door: 'doors' };
@@ -539,6 +633,19 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       m.material = mat(hidden ? 'contextFaded' : 'context');
       m.children[0].material = mat(hidden ? 'contextEdgeFaded' : 'contextEdge');
       m.castShadow = !hidden;
+      // A faded neighbour is drawn as ONE translucent layer: a depth-only pass first, then its colour only
+      // where it is the nearest surface. Without it, overlapping neighbours (and each one's own back walls)
+      // stack up into darker, patchy translucent shapes over the building.
+      if (hidden && !m.userData.depth) {
+        const d = new THREE.Mesh(m.geometry, mat('contextDepth'));
+        d.raycast = () => {};
+        d.renderOrder = 9;
+        m.add(d);
+        m.userData.depth = d;
+      }
+      if (m.userData.depth) m.userData.depth.visible = hidden;
+      m.renderOrder = hidden ? 10 : 0;
+      m.children[0].renderOrder = hidden ? 11 : 0;
     }
   }
 
@@ -571,6 +678,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     applyVisuals();
     keepOutside();
     fadeContext();
+    updateFindings();
     renderer.render(scene, camera);
     placeLabels();
     if (tweens.size || damping || settling) requestRender();
@@ -587,6 +695,200 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
         canvasWrap.dataset.open = state.open.toFixed(2);
       }
     }
+  }
+
+  // ---- findings: what each concern points at -------------------------------------------------------------
+  // A finding (one inspection item of the selected category) points at its target (ITEM_TARGETS): a room
+  // object, a site object or area, a façade piece, or its record tile. Findings that share a target share
+  // one callout. The target gets a solid outline in the category's severity colour (dashed for an
+  // illustrative area), drawn unlit so the colour reads the same as the swatch in the panel.
+  const EDGES = [];
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if ([1, 2, 4].includes(i ^ j)) EDGES.push([i, j]);
+  const outlineRoot = new THREE.Group();
+  scene.add(outlineRoot);
+  const outlines = [];
+  const MAX_GROUPS = 4;
+  function outlineAt(k) {
+    if (outlines[k]) return outlines[k];
+    const m = new LineMaterial({ linewidth: 3, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, dashSize: 0.32, gapSize: 0.2 });
+    m.resolution.set(canvasWrap.clientWidth || 600, canvasWrap.clientHeight || 420);
+    const o = new LineSegments2(new LineSegmentsGeometry(), m);
+    o.renderOrder = 20;
+    o.frustumCulled = false;
+    o.raycast = () => {};
+    outlineRoot.add(o);
+    return (outlines[k] = o);
+  }
+  function setOutline(o, t) {
+    if (o.userData.src === t) return;
+    const pos = [];
+    for (const [i, j] of EDGES) pos.push(t.corners[i].x, t.corners[i].y, t.corners[i].z, t.corners[j].x, t.corners[j].y, t.corners[j].z);
+    o.geometry.dispose();
+    o.geometry = new LineSegmentsGeometry().setPositions(pos);
+    o.computeLineDistances();
+    o.userData.src = t;
+  }
+  // façade pieces that stand for an exterior item: one candidate per instance, with its wall's outward normal
+  function facadeTargets(b) {
+    const out = { walls: [], windows: [], doors: [], guards: [] };
+    const m4 = new THREE.Matrix4();
+    for (const bk of b.buckets) for (const mesh of bk.group.children) {
+      const list = mesh.isInstancedMesh && out[mesh.userData.spot];
+      if (!list) continue;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m4);
+        const t = { ...cornersTarget(THREE, m4), normal: bk.normal };
+        // the callout ends on the piece's outer face, not inside the wall: that is the point the reader sees
+        const out = Math.max(...t.corners.map((c) => c.clone().sub(t.center).dot(bk.normal)));
+        t.anchor = t.center.clone().addScaledVector(bk.normal, out + 0.03);
+        list.push(t);
+      }
+    }
+    return out;
+  }
+  const ndcV = new THREE.Vector3();
+  const onScreen = (p, m = 0.04) => { ndcV.copy(p).project(camera); return ndcV.z < 1 && Math.abs(ndcV.x) < 1 - m && Math.abs(ndcV.y) < 1 - m; };
+  // the façade piece a callout points at: the one it already points at while that stays in view and faces
+  // the reader (so the line doesn't hop between windows as the camera moves), else the best-facing piece
+  // nearest the middle of the view
+  function pickFacade(key) {
+    const list = state.building.facadeTargets[key] ?? [];
+    if (!list.length) return null;
+    camDir.copy(camera.position).sub(controls.target).setY(0).normalize();
+    const faces = (t) => t.normal.dot(camDir) > 0.25 && !inNotch(t.center);
+    const cur = list[state.facadePick[key]];
+    if (cur && faces(cur) && onScreen(cur.anchor) && !occluded(cur.anchor)) return cur;
+    const ranked = [];
+    list.forEach((t, i) => {
+      if (!faces(t)) return;
+      ndcV.copy(t.center).project(camera);
+      if (ndcV.z >= 1) return;
+      ranked.push([t.normal.dot(camDir) - 1.2 * Math.hypot(ndcV.x, ndcV.y) - 0.02 * t.center.y, i]);
+    });
+    ranked.sort((a, b) => b[0] - a[0]);
+    for (const [, i] of ranked.slice(0, 16)) if (onScreen(list[i].anchor) && !occluded(list[i].anchor)) { state.facadePick[key] = i; return list[i]; }
+    return null;
+  }
+  // the item a click on a rated object opens: the finding chosen if the object stands for it, else its lowest-rated item
+  function spotItem(spot) {
+    const items = state.spots.get(spot).items;
+    return (items.find((i) => i.col === state.finding) ?? [...items].sort((a, b) => (a.num ?? 99) - (b.num ?? 99))[0]).col;
+  }
+  // does this building have the object at all (whether or not it is in view)?
+  function hasTarget(key, col) {
+    const b = state.building;
+    if (b?.facadeTargets[key]) return b.facadeTargets[key].length > 0;
+    return !!targetBoxes(key, col);
+  }
+  // a façade piece to frame when none is in view: the best-facing one toward the default view, low on the building
+  function anyFacade(key) {
+    const b = state.building, list = b.facadeTargets[key] ?? [];
+    if (!list.length) return null;
+    const v = new THREE.Vector3(b.view.dx, 0, -b.view.dy);
+    let best = -Infinity, bi = 0;
+    list.forEach((t, i) => { const sc = t.normal.dot(v) - Math.abs(t.center.y - Math.min(b.H * 0.3, 8)) * 0.05; if (sc > best) { best = sc; bi = i; } });
+    state.facadePick[key] = bi;
+    return list[bi];
+  }
+  const isAreaKey = (key) => key === 'corridor' || key === 'yard' || key === 'amenity';
+  const tileTargets = new Map();
+  // the world-space box a target key stands for (null when this building has no such object)
+  function targetBoxes(key, col) {
+    const b = state.building;
+    if (!b) return null;
+    if (key === 'tile') {
+      if (!state.sheet) return null;
+      if (!tileTargets.has(col)) {
+        let mesh = null;
+        state.sheet.traverse((o) => { if (!mesh && o.userData.item === col) mesh = o; });
+        if (!mesh) return null;
+        state.sheet.updateMatrixWorld(true);
+        const m = mesh.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(1.25, 1.25, 4));   // a little outside the tile
+        // the line ends on the tile's right edge, below its rating badge, so the marker covers neither the
+        // icon, the name nor the badge
+        // (both side edges: the callout takes the one on the outer side of the board, see placeLabels)
+        tileTargets.set(col, { ...cornersTarget(THREE, m), anchor: new THREE.Vector3(0.4, -0.06, 0).applyMatrix4(m), tile: true,
+          edges: [new THREE.Vector3(-0.4, -0.06, 0).applyMatrix4(m), new THREE.Vector3(0.4, -0.06, 0).applyMatrix4(m)] });
+      }
+      return tileTargets.get(col);
+    }
+    if (state.cut?.targets[key]) return state.cut.targets[key];
+    if (b.targets[key]) return b.targets[key];
+    if (b.facadeTargets[key]) return pickFacade(key);
+    return null;
+  }
+  // where a target's line may end: its anchor, and for an area (the lawn, the corridor) points toward each end
+  // too, so the line still finds it when part of the area is round a corner
+  function anchorsOf(t) {
+    const a = t.anchor ?? t.center;
+    if (!t.area) {
+      // an object: its anchor, then its centre and points toward each side of it, for when the anchor is
+      // hidden from this view (the top of a rail behind the slab edge above the opening)
+      if (t.tile || t.normal || !t.corners || !t.center) return [a];     // (a façade piece: its outer face only)
+      const side = (i) => t.center.clone().lerp(t.corners[i].clone().lerp(t.corners[i ^ 2], 0.5), 0.55);
+      return [a, t.center, side(0), side(1), side(4), side(5)];
+    }
+    const end = (bit) => t.corners.filter((_, i) => !!(i & 1) === bit).reduce((c, p) => c.add(p), new THREE.Vector3()).multiplyScalar(0.25);
+    const top = (p) => p.setY(a.y);
+    return [a, top(a.clone().lerp(end(false), 0.6)), top(a.clone().lerp(end(true), 0.6))];
+  }
+  // a target can be shown: a room's while the notch is open, a tile while the sheet shows
+  const targetLive = (t) => !!t && (t.room ? state.open > 0.6 : t.tile ? !!state.sheet?.visible : true);
+  // the finding a group's callout names: the one chosen, else its lowest-rated
+  const shownItem = (g) => g.items.find((i) => i.col === state.finding) ?? g.items[0];
+  // a finding's colour: its rating class on the 0–3 (or 1–5) rating palette; no rating = "Not evaluated" grey
+  const findingColour = (f) => state.palette.rating[f.cls] ?? state.palette.rating.na;
+  function groupOf(col) { for (const g of state.groups.values()) if (g.items.some((f) => f.col === col)) return g; return null; }
+  // up to MAX_GROUPS callouts, lowest-rated first; the chosen finding's always among them
+  function shownGroups() {
+    if (!state.selected) return [];
+    const all = [...state.groups.values()];
+    const top = all.slice(0, MAX_GROUPS), sel = groupOf(state.finding);
+    if (sel && !top.includes(sel)) top[top.length - 1] = sel;
+    return top;
+  }
+  function setFindings(list) {
+    state.findings = list ?? [];
+    state.groups = new Map();
+    for (const f of state.findings) {
+      if (!f.target) continue;
+      // an object this building doesn't have drawn (an amenity not on record, or one that didn't fit):
+      // the finding points at its representative area instead, and says so
+      let target = f.target, stand = false;
+      if (f.fallback && state.building && !hasTarget(f.target, f.col)) { target = f.fallback; stand = true; }
+      const key = `t:${target}${target === 'tile' ? `:${f.col}` : ''}${stand ? ':stand' : ''}`;
+      if (!state.groups.has(key)) state.groups.set(key, { key, target, area: stand ? isAreaKey(target) : !!f.area, illustrative: !!f.illustrative, stand, items: [] });
+      state.groups.get(key).items.push(f);
+    }
+    for (const g of state.groups.values()) g.items.sort((a, b) => (a.num ?? 99) - (b.num ?? 99));
+    state.groups = new Map([...state.groups].sort(([, a], [, b]) => (a.items[0].num ?? 99) - (b.items[0].num ?? 99)));
+    if (state.finding && !groupOf(state.finding)) state.finding = null;
+    requestRender();
+  }
+  // outlines for the callouts shown, before the frame is drawn
+  function updateFindings() {
+    const P = state.palette;
+    let k = 0;
+    for (const g of state.groups.values()) g.anchor = null;
+    for (const g of shownGroups()) {
+      const t = targetBoxes(g.target, g.items[0].col);
+      if (!targetLive(t)) continue;
+      g.anchor = t.anchor ?? t.center;
+      g.anchors = anchorsOf({ ...t, area: g.area });
+      if (t.tile && state.boardOverlay) continue;      // the overlay shows the tile instead
+      const o = outlineAt(k++);
+      setOutline(o, t);
+      const sel = g.items.some((f) => f.col === state.finding), hot = state.hotTarget === g.key;
+      const m = o.material;
+      // the item's OWN rating colour (the one shown in the callout), never its category's
+      m.color.set(findingColour(shownItem(g)));
+      m.linewidth = sel ? 4.5 : hot ? 3.5 : 2.5;
+      o.renderOrder = sel ? 22 : hot ? 21 : 20;       // the chosen item's outline draws over any it overlaps
+      m.opacity = state.finding && !sel ? 0.45 : 1;
+      if (m.dashed !== g.area) { m.dashed = g.area; m.needsUpdate = true; }
+      o.visible = true;
+    }
+    for (; k < outlines.length; k++) outlines[k].visible = false;
   }
 
   // ---- annotations -------------------------------------------------------------------------------------------
@@ -610,13 +912,70 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (!state.cut || state.open < 0.6) return null;
     return state.cut.slots.find((s) => s.zone === zone)?.anchor.clone() ?? null;
   }
+  // the board's outline corners, header and every tile centre (world), for the visibility tests
+  let boardPts = null;
+  function boardPoints() {
+    if (boardPts) return boardPts;
+    const pts = [];
+    const board = state.sheet?.userData.board;
+    if (!board) return pts;
+    board.updateMatrixWorld(true);
+    board.children.forEach((m, i) => {
+      if (!m.isMesh) return;
+      if (i === 0) for (const c of cornersTarget(THREE, m.matrixWorld).corners) pts.push(c);          // the board
+      else if (m.userData.tile && m.position.z > 0) pts.push(new THREE.Vector3().setFromMatrixPosition(m.matrixWorld));
+    });
+    return (boardPts = pts);
+  }
+  // is there façade or roof between `from` and `p`? (the open notch doesn't count)
+  function occludedFrom(from, p) {
+    const b = state.building;
+    const dir = p.clone().sub(from);
+    const d = dir.length();
+    raycaster.set(from, dir.normalize());
+    raycaster.far = Math.max(0, d - 0.25);
+    return raycaster.intersectObjects([b.facadeRoot, b.roofRoot], true).some(blocks);
+  }
+  // The board can't be read in place: part of it is behind the building, off the canvas, or it is too small.
+  // `was`: the overlay is showing now; coming back to the 3D board then needs a clearly better view, so the
+  // two never flicker back and forth at the threshold
+  function boardHidden(w, h, was = false) {
+    const pts = boardPoints();
+    if (!pts.length) return false;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) {
+      v.copy(p).project(camera);
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      if (v.z >= 1 || x < 2 || x > w - 2 || y < 2 || y > h - 2) { state.boardWhy = 'off-canvas'; return true; }
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    // too small to read, or seen too obliquely (edge-on, its tiles squeeze into a sliver)
+    const k = was ? 1.15 : 1;
+    // (each tile carries an icon and a short name: the board must be large enough for them to read)
+    if (y1 - y0 < 170 * k || x1 - x0 < 360 * k) { state.boardWhy = `small ${Math.round(x1 - x0)}x${Math.round(y1 - y0)}`; return true; }
+    const board = state.sheet.userData.board;
+    const normal = new THREE.Vector3(0, 0, 1).transformDirection(board.matrixWorld);
+    const look = camera.position.clone().sub(pts[0]).normalize();
+    if (Math.abs(normal.dot(look)) < (was ? 0.55 : 0.45)) { state.boardWhy = 'edge-on'; return true; }
+    state.boardWhy = 'behind';
+    return pts.some((p) => occludedFrom(camera.position, p));
+  }
   function occluded(p) {
     const b = state.building;
     const dir = p.clone().sub(camera.position);
     const d = dir.length();
     raycaster.set(camera.position, dir.normalize());
     raycaster.far = d - 0.6;
-    return raycaster.intersectObjects([b.facadeRoot, b.roofRoot], true).some((h) => !inNotch(h.point));
+    return raycaster.intersectObjects([b.facadeRoot, b.roofRoot], true).some(blocks);
+  }
+  // does a ray hit hide what's behind it? Only geometry that is drawn: the raycaster also reports hidden
+  // objects (a façade storey switched off), faded ones and parts the cut clips away
+  function blocks(h) {
+    // (a ray grazing the edge of the opening crosses a sliver of façade a few centimetres thick: that hides nothing)
+    if (!shown(h.object) || inNotch(h.point, 0.15)) return false;
+    const m = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material;
+    if (m?.transparent && m.opacity < 0.25) return false;
+    return true;
   }
   function placeLabels() {
     const b = state.building;
@@ -624,6 +983,28 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (!b) { notes.update([], { w, h }); return; }
     const ext = projectedExtent();
     const items = [];
+    const P = state.palette;
+    // the inspection board, when it is the category chosen but can't be read in place: shown whole in an
+    // overlay inside the viewer, with a line to where it stands
+    const wantBoard = state.selected === 'records' && !!state.sheet?.visible;
+    // (the margin against flicker holds only for a decision made with the camera still: one made mid-flight
+    // is taken again once the camera lands)
+    const flying = tweens.has('camera');
+    const was = !!state.boardOverlay && !state.overlayInFlight;
+    state.boardOverlay = wantBoard && boardHidden(w, h, was);
+    state.overlayInFlight = flying;
+    // one board at a time: the 3D board steps aside while the overlay shows it (its leader to the façade
+    // stays, so the overlay's line still ends where the board stands)
+    const board3d = state.sheet?.userData.board;
+    if (board3d && board3d.visible === state.boardOverlay) { board3d.visible = !state.boardOverlay; requestRender(); }
+    let boardAnchor = null;
+    if (state.boardOverlay) {
+      const top = state.sheet.userData.top;
+      v.copy(top).project(camera);
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      if (v.z < 1 && x > 0 && x < w && y > 0 && y < h) boardAnchor = [x, y];
+    }
+    boardView.show(state.boardOverlay, boardAnchor, { hot: state.items.has(state.finding) ? state.finding : null, head: P.overlay[state.statuses.records ?? 'none'] });
     for (const zone of ZONES) {
       const l = state.labels[zone];
       if (!l) continue;
@@ -640,11 +1021,75 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
         if (visible && zone !== 'exterior' && occluded(p)) visible = false;
       }
       items.push({
-        key: zone, x, y, visible, title: sel && l.name ? l.name : l.title, sub: l.sub,  // the selected callout has room for the panel's full name status: l.status, hot, selected: sel,
-        dim: !!state.selected && !sel, compact: !sel && !hot,
+        // the selected callout has room for the panel's full name
+        key: zone, x, y, visible, title: sel && l.name ? l.name : l.title, sub: l.sub, status: l.status, hot, selected: sel && !state.finding,
+        dim: (!!state.selected && !sel) || (sel && !!state.finding), compact: !sel && !hot, color: P.overlay[l.status],
       });
     }
-    notes.update(items, { w, h, x0: ext.x0 * w, x1: ext.x1 * w });
+    // one callout per finding target, pointing at the object (or illustrative area) itself
+    for (const g of shownGroups()) {
+      const f = shownItem(g);
+      let x = 0, y = 0, visible = false;
+      let side;
+      if (g.target === 'tile' && state.boardOverlay) {
+        // the board is shown in the overlay: its tile is outlined and named in the board's own caption, so no
+        // line is drawn across the other tiles
+        g.why = 'in-board';
+        const c = boardView.tileCentre(f.col);
+        if (c) [x, y] = c;
+      } else if (g.target === 'tile' && targetBoxes('tile', f.col)?.edges) {
+        // a tile on the 3D board: its callout goes on the side of the board the tile is on, and the line ends
+        // on the tile's outer edge, so it crosses as few other tiles as possible
+        const t = targetBoxes('tile', f.col);
+        const px = (p) => { v.copy(p).project(camera); return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h, v.z]; };
+        let bx = 0; const bp = boardPoints().slice(0, 8);
+        for (const p of bp) bx += px(p)[0] / bp.length;
+        const [ex0, ex1] = t.edges.map(px);
+        const left = (ex0[0] + ex1[0]) / 2 < bx;
+        const e = left === (ex0[0] < ex1[0]) ? ex0 : ex1;
+        side = left ? 'left' : 'right';
+        [x, y] = e;
+        const p = left === (ex0[0] < ex1[0]) ? t.edges[0] : t.edges[1];
+        visible = e[2] < 1 && x > 4 && x < w - 4 && y > 4 && y < h - 4 && !occluded(p);
+        g.why = visible ? '' : 'occluded';
+      } else if (g.anchor) {
+        g.why = 'off-screen';
+        for (const p of g.anchors ?? [g.anchor]) {
+          v.copy(p).project(camera);
+          x = (v.x * 0.5 + 0.5) * w; y = (-v.y * 0.5 + 0.5) * h;
+          const inView = v.z < 1 && x > 4 && x < w - 4 && y > 4 && y < h - 4;
+          visible = inView && !occluded(p);
+          if (visible) { g.why = ''; break; }
+          if (inView) g.why = 'occluded';
+        }
+      }
+      // the object's on-screen box: its label must not cover it
+      let keep = null;
+      const tb = visible && !(g.target === 'tile' && state.boardOverlay) ? targetBoxes(g.target, f.col) : null;
+      if (tb?.corners && !tb.area) {
+        keep = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const c of tb.corners) {
+          v.copy(c).project(camera);
+          if (v.z >= 1) { keep = null; break; }
+          const px = (v.x * 0.5 + 0.5) * w, py = (-v.y * 0.5 + 0.5) * h;
+          keep.x0 = Math.min(keep.x0, px); keep.x1 = Math.max(keep.x1, px); keep.y0 = Math.min(keep.y0, py); keep.y1 = Math.max(keep.y1, py);
+        }
+        if (keep && (keep.x1 - keep.x0 > w * 0.6 || keep.y1 - keep.y0 > h * 0.6)) keep = null;   // filling the view: nothing to step around
+      }
+      const sel = g.items.includes(f) && f.col === state.finding;
+      const more = g.items.length > 1 ? ` · +${g.items.length - 1} more here` : '';
+      items.push({
+        key: g.key, x, y, visible, title: f.label, swatch: `r-${f.cls}`, color: findingColour(f), selected: sel, hot: state.hotTarget === g.key,
+        sub: `${f.num == null ? f.text : `Rated ${f.num} of ${f.max}`}${g.stand ? ` · not drawn on this model, shown ${isAreaKey(g.target) ? 'at a representative area' : 'on the nearest modelled part'}` : g.area ? ' · illustrative area' : g.illustrative ? ' · illustrative' : ''}${more}`,
+        dim: !!state.finding && !sel, compact: false, finding: true, side, keep,
+      });
+    }
+    notes.update(items, { w, h, x0: ext.x0 * w, x1: ext.x1 * w, avoid: boardView.rect() });
+    // for tests and debugging: each finding callout's target and whether it is drawn
+    canvasWrap.dataset.findings = items.filter((i) => i.finding).map((i) => `${i.key}:${i.visible ? 'shown' : state.groups.get(i.key)?.why === 'in-board' ? 'shown(board)' : state.groups.get(i.key)?.anchor ? `hidden(${state.groups.get(i.key).why ?? ''})` : 'no-target'}`).join(' ');
+    // where each shown callout's line ends, in canvas pixels (for tests that click the object itself)
+    canvasWrap.dataset.anchors = items.filter((i) => i.finding && (i.visible || state.groups.get(i.key)?.why === 'in-board')).map((i) => `${i.key}@${Math.round(i.x)},${Math.round(i.y)}`).join(' ');
+    canvasWrap.dataset.board = state.boardOverlay ? `overlay(${state.boardWhy})` : wantBoard ? 'in-scene' : '';
   }
   function setLabels(labels) { state.labels = labels; requestRender(); }
   // projected extent of the visible model, 0..1 of the canvas (y down)
@@ -702,8 +1147,21 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       chip.innerHTML = it ? `<b>${it.label}</b><span>${it.text}. Select to find it in the list.</span>`
         : sp ? `<b>${sp.label}</b><span>${sp.items.map((i) => `${i.label}: ${i.text.toLowerCase()}`).join(' · ')}. Select to find it in the list.</span>`
         : `<b>${l.name}</b><span>${l.summary}</span>`;
-      const x = Math.min(ev.clientX - r.left + 14, r.width - 290);
-      chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(ev.clientY - r.top + 16)}px)`;
+      let x = Math.min(ev.clientX - r.left + 14, r.width - 290), y = ev.clientY - r.top + 16;
+      if (it && it.zone === 'records') {
+        // a board tile: the chip sits above the board (or below it when there's no room), never over a tile
+        const cw = canvasWrap.clientWidth, chh = canvasWrap.clientHeight;
+        let bx0 = Infinity, by0 = Infinity, by1 = -Infinity;
+        for (const p of boardPoints()) {
+          v.copy(p).project(camera);
+          bx0 = Math.min(bx0, (v.x * 0.5 + 0.5) * cw);
+          by0 = Math.min(by0, (-v.y * 0.5 + 0.5) * chh); by1 = Math.max(by1, (-v.y * 0.5 + 0.5) * chh);
+        }
+        const hh = chip.offsetHeight || 54;
+        x = Math.max(8, Math.min(bx0, r.width - 290));
+        y = by0 - hh - 8 >= 4 ? by0 - hh - 8 : by1 + 8;
+      }
+      chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
   }
   let down = null, moveFrame = 0, lastMove = null, clickTimer = 0;
@@ -719,7 +1177,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     clickTimer = setTimeout(() => {
       const z = h?.object.userData.zone ?? null, item = h?.object.userData.item, spot = liveSpot(h?.object.userData);
       if (item && state.items.has(item) && onItem) onItem(item, state.items.get(item).zone);   // a record tile opens that item in the list
-      else if (spot && onItem) onItem(state.spots.get(spot).items[0].col, z);                  // so does a rated object
+      else if (spot && onItem) onItem(spotItem(spot), z);                                       // so does a rated object
       else onSelect(z && z === state.selected ? null : z);
     }, 230);
   };
@@ -756,6 +1214,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    for (const o of outlines) o.material.resolution.set(w, h);
     return true;
   }
   resize();
@@ -794,8 +1253,17 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       if (state.mode === 'focus' && zone) focusZone(zone);
     },
     setMode,
+    setFindings,
+    // the finding chosen (an item column of the selected category), or null
+    setFinding(col) {
+      if (col === state.finding) return;
+      state.finding = col && groupOf(col) ? col : null;
+      requestRender();
+      if (state.mode === 'focus' && state.selected) focusZone(state.selected);
+    },
     focus(zone) { focusZone(zone ?? state.selected); },
-    reset() { state.mode === 'focus' ? focusZone(state.selected) : frameHome(true, 'none'); },
+    // Reset view always brings the whole building back (the selection stays highlighted)
+    reset() { frameHome(true, 'none'); },
     rotate(deg) {
       const s = currentSpherical();
       state.atHome = false;
@@ -825,6 +1293,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('webglcontextlost', onLost);
       clearBuilding();
+      for (const o of outlines) { o.geometry.dispose(); o.material.dispose(); }
       ground.geometry.dispose();
       kit.dispose();
       envTex.dispose();
@@ -834,6 +1303,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       renderer.forceContextLoss();
       canvasWrap.remove();
       chip.remove();
+      boardView.dispose();
       notes.dispose();
     },
   };

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { wallEdges, innerFrame, pointInPoly, bucketOf, area, corners, storeyLayout, syntheticMass } from '../dashboard/js/xray/footprint.js';
+import { wallEdges, innerFrame, pointInPoly, bucketOf, area, corners, storeyLayout, syntheticMass, cornerSpan, insetRing } from '../dashboard/js/xray/footprint.js';
 import { layoutLabels } from '../dashboard/js/xray/annotations.js';
 
 const square = [[0, 0, 10, 0, 10, 10, 0, 10]];                 // CCW
@@ -133,4 +133,50 @@ test('the camera is pushed out of the building along its line of sight, and left
     const top = pushOutside([0, 5, 0], [0.5, 15, 0.5], hull, 20, 2);       // steep view: exits through the roof
     assert.ok(top && Math.abs(top[1] - 22.01 * 1) < 0.05);
   }
+});
+
+const Lshape = [[0, 0, 10, 0, 10, 4, 4, 4, 4, 10, 0, 10]];
+
+test('wall edges know whether each corner is convex or re-entrant, whatever the winding', () => {
+  for (const rings of [square, squareCW]) for (const e of wallEdges(rings)) { assert.ok(Math.abs(e.t0 - 1) < 1e-9); assert.ok(Math.abs(e.t1 - 1) < 1e-9); }
+  const t = wallEdges(Lshape).map((e) => Math.round(e.t0));
+  assert.deepEqual(t, [1, 1, 1, -1, 1, 1]);                 // the inside corner of the L at (4, 4)
+  for (const e of wallEdges(courtyard).filter((x) => x.hole)) assert.ok(e.t0 < 0, 'courtyard corners are re-entrant');
+});
+
+test('façade pieces meet at corners: no stubs past a convex corner, no notch in an outer band', () => {
+  const [e] = wallEdges(square);
+  assert.deepEqual(cornerSpan(e, -0.3, 0), { len: 10, shift: 0 });         // a wall panel stops at the corner
+  const band = cornerSpan(e, -0.02, 0.12);                                 // a band that stands out 12 cm
+  assert.ok(Math.abs(band.len - 10.24) < 1e-9);                            // reaches the mitre on both sides
+  const reentrant = wallEdges(Lshape)[2];                                  // ends at the inside corner
+  assert.ok(Math.abs(cornerSpan(reentrant, -0.3, 0).len - (reentrant.len + 0.3)) < 1e-9);   // closes the inside
+  assert.ok(Math.abs(cornerSpan(reentrant, -0.02, 0.12).len - (reentrant.len + 0.12 - 0.12)) < 1e-9);
+});
+
+test('slabs are inset into the solid, so their edges never share the façade plane', () => {
+  for (const [rings, d] of [[square, 0.05], [squareCW, 0.05], [Lshape, 0.05], [courtyard, 0.05]]) {
+    rings.forEach((r, ri) => {
+      const s = insetRing(r, d, ri);
+      assert.equal(s.length, r.length);
+      for (let i = 0; i < s.length; i += 2) {
+        assert.equal(pointInPoly(s[i], s[i + 1], rings), true, 'inset vertex inside the solid');
+        const dist = Math.min(...wallEdges(rings).map((e) => Math.abs((s[i] - e.ax) * e.nx + (s[i + 1] - e.ay) * e.ny)));
+        assert.ok(dist > d * 0.9, 'inset vertex is off every wall line');
+      }
+    });
+  }
+});
+
+test('a label never covers the object it describes, nor the overlay board', () => {
+  const box = { w: 800, h: 500, x0: 200, x1: 600 };
+  // the anchor is in the middle of an object 300 px wide: the default column spot would sit on it
+  const items = [{ key: 'pool', x: 420, y: 250, w: 160, h: 40, side: 'right', keep: { x0: 300, y0: 200, x1: 620, y1: 300 } }];
+  const p = layoutLabels(items, box).get('pool');
+  const hit = p.lx < 620 && p.lx + 160 > 300 && p.ly < 300 && p.ly + 40 > 200;
+  assert.ok(!hit, `label at ${p.lx},${p.ly} covers its object`);
+  // the overlay board (top left): a left-column label below it starts under the board
+  const avoid = { x0: 10, y0: 10, x1: 420, y1: 230 };
+  const q = layoutLabels([{ key: 'a', x: 150, y: 60, w: 140, h: 40, side: 'left' }], { ...box, avoid }).get('a');
+  assert.ok(q.ly >= avoid.y1, `label at y ${q.ly} sits on the overlay board`);
 });

@@ -7,8 +7,10 @@
 const GAP = 8;
 const PAD = 10;
 
-// items: [{ key, x, y, w, h, side? }]  (x, y = projected anchor in px; w, h = label size)
-// box:   { w, h, x0, x1 } = canvas size and the model's projected horizontal extent
+// items: [{ key, x, y, w, h, side?, keep? }]  (x, y = projected anchor in px; w, h = label size; keep = the
+//        on-screen box of the object the label describes { x0, y0, x1, y1 }: the label never covers it)
+// box:   { w, h, x0, x1, avoid? } = canvas size, the model's projected horizontal extent, and a box no label
+//        may cover (the overlay board: { x0, y0, x1, y1 }); labels under it start below it
 // returns Map(key -> { lx, ly, side })
 export function layoutLabels(items, box) {
   const out = new Map();
@@ -27,20 +29,35 @@ export function layoutLabels(items, box) {
   balance('right', 'left');
   for (const side of ['left', 'right']) {
     const col = sides[side].sort((a, b) => a.y - b.y);
+    // columns hug the model's projected outline, but never leave the canvas
+    const x0 = Number.isFinite(box.x0) ? box.x0 : cx, x1 = Number.isFinite(box.x1) ? box.x1 : cx;
+    const lxs = col.map((it) => (side === 'left' ? Math.max(PAD, x0 - 18 - it.w) : Math.min(box.w - PAD - it.w, x1 + 18)));
+    const a = box.avoid;
+    const top = col.map((it, i) => (a && lxs[i] < a.x1 + GAP && lxs[i] + it.w > a.x0 - GAP ? a.y1 + GAP : PAD));
     const ys = col.map((it) => it.y - it.h / 2);
-    for (let i = 0; i < col.length; i++) {               // push down to clear the label above
-      ys[i] = Math.max(ys[i], PAD, i ? ys[i - 1] + col[i - 1].h + GAP : PAD);
+    for (let i = 0; i < col.length; i++) {               // push down to clear the label above (and the board)
+      ys[i] = Math.max(ys[i], top[i], i ? ys[i - 1] + col[i - 1].h + GAP : PAD);
     }
     for (let i = col.length - 1; i >= 0; i--) {          // then pull up from the bottom edge
       const limit = i === col.length - 1 ? box.h - PAD - col[i].h : ys[i + 1] - GAP - col[i].h;
-      ys[i] = Math.max(PAD, Math.min(ys[i], limit));
+      ys[i] = Math.max(top[i], Math.min(ys[i], limit));
     }
-    // columns hug the model's projected outline, but never leave the canvas
-    const x0 = Number.isFinite(box.x0) ? box.x0 : cx, x1 = Number.isFinite(box.x1) ? box.x1 : cx;
-    col.forEach((it, i) => {
-      const lx = side === 'left' ? Math.max(PAD, x0 - 18 - it.w) : Math.min(box.w - PAD - it.w, x1 + 18);
-      out.set(it.key, { lx, ly: ys[i], side });
-    });
+    col.forEach((it, i) => out.set(it.key, { lx: lxs[i], ly: ys[i], side }));
+  }
+  // a label never covers the object it describes: step it out sideways, else above or below
+  const over = (lx, ly, it, k) => lx < k.x1 + GAP && lx + it.w > k.x0 - GAP && ly < k.y1 + GAP && ly + it.h > k.y0 - GAP;
+  for (const it of items) {
+    const p = out.get(it.key), k = it.keep;
+    if (!p || !k || !over(p.lx, p.ly, it, k)) continue;
+    const tries = p.side === 'left'
+      ? [[k.x0 - 2 * GAP - it.w, p.ly], [k.x1 + 2 * GAP, p.ly], [p.lx, k.y1 + GAP], [p.lx, k.y0 - GAP - it.h]]
+      : [[k.x1 + 2 * GAP, p.ly], [k.x0 - 2 * GAP - it.w, p.ly], [p.lx, k.y1 + GAP], [p.lx, k.y0 - GAP - it.h]];
+    for (const [lx, ly] of tries) {
+      if (lx < PAD || lx + it.w > box.w - PAD || ly < PAD || ly + it.h > box.h - PAD) continue;
+      if (over(lx, ly, it, k)) continue;
+      out.set(it.key, { lx, ly, side: lx + it.w / 2 < (k.x0 + k.x1) / 2 ? 'left' : 'right' });
+      break;
+    }
   }
   return out;
 }
@@ -77,7 +94,8 @@ export function createAnnotations(container, { onSelect, onHover }) {
     return el;
   }
 
-  // items: [{ key, x, y, visible, title, sub, status, hot, selected, dim, compact }]
+  // items: [{ key, x, y, visible, title, sub, status, hot, selected, dim, compact, color?, finding? }]
+  // `color` = the category's severity colour: the anchor marker is filled with it, as the swatch is
   function update(items, box) {
     svg.setAttribute('width', box.w);
     svg.setAttribute('height', box.h);
@@ -92,7 +110,10 @@ export function createAnnotations(container, { onSelect, onHover }) {
         el._text = text;
         el._size = null;
       }
-      el.querySelector('.xr-swatch').className = `xr-swatch s-${it.status}`;
+      // a category's severity swatch (s-*), or a finding's own rating swatch (r-*)
+      el.querySelector('.xr-swatch').className = `xr-swatch ${it.swatch ?? `s-${it.status}`}`;
+      el.classList.toggle('is-finding', !!it.finding);
+      el._dot.style.fill = it.color || '';
       el.classList.toggle('is-hot', !!it.hot);
       el.classList.toggle('is-selected', !!it.selected);
       el.classList.toggle('is-dim', !!it.dim);
@@ -112,7 +133,8 @@ export function createAnnotations(container, { onSelect, onHover }) {
       el._leader.setAttribute('class', `xr-leader${it.selected ? ' is-selected' : ''}${it.dim ? ' is-dim' : ''}`);
       el._dot.setAttribute('cx', it.x);
       el._dot.setAttribute('cy', it.y);
-      el._dot.setAttribute('class', `xr-anchor${it.selected ? ' is-selected' : ''}${it.dim ? ' is-dim' : ''}`);
+      el._dot.setAttribute('class', `xr-anchor${it.color ? ' is-status' : ''}${it.selected ? ' is-selected' : ''}${it.dim ? ' is-dim' : ''}`);
+      el._dot.setAttribute('r', it.finding ? (it.selected ? '6' : '5') : '3.5');
       el._leader.style.display = el._dot.style.display = '';
     }
   }

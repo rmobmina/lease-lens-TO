@@ -7,6 +7,7 @@ import { PERIODS, EXCLUDED_FLAGS, latestPerBuilding } from '../dashboard/js/mode
 import {
   XRAY_ZONES, CONCENTRATED, zoneStatus, scaleFor, mappingGaps, zoneProfile, buildingEvaluations,
   timelinePoints, timelineSegments, trendSummary, zoneDifferences, findMatches, ITEM_SPOTS, spotsOf,
+  ITEM_TARGETS, targetOf, isAreaTarget, appliesTo, targetCoverage, zoneOfItem,
 } from '../dashboard/js/xray-model.js';
 
 let data, usable, latestCur, byRsn;
@@ -35,12 +36,12 @@ test('every item column of both files is mapped to exactly one zone', () => {
   assert.equal(data.cats.pre.length, 20);
 });
 
-test('each coloured object in the model stands for real items of its own category', () => {
+test('each coloured object in the model stands for real items (it may stand in another category\'s room)', () => {
   for (const era of ['cur', 'pre']) {
     for (const [key, sp] of Object.entries(ITEM_SPOTS)) {
-      const zone = XRAY_ZONES.find((z) => z.key === sp.zone);
       for (const col of sp[era]) {
-        assert.ok(zone.items[era].includes(col), `${era} ${key}: ${col} is not a ${sp.zone} item`);
+        assert.ok(XRAY_ZONES.some((z) => z.items[era].includes(col)), `${era} ${key}: ${col} is not a ${era} item`);
+        assert.ok(ITEM_TARGETS[key], `${key}: a coloured object that no finding points at`);
         assert.ok(spotsOf(col).includes(key));
       }
     }
@@ -237,4 +238,82 @@ test('profiles from different scoring systems are never compared', () => {
   const pre = usable.filter((r) => r.era === 'pre');
   const { matches } = findMatches(latestCur[0], [...latestCur, ...pre], data.cats.cur);
   assert.ok(matches.every((m) => m.rec.era === 'cur'));
+});
+
+test('every inspection item points at exactly one target on the model; records at their tile', () => {
+  for (const era of ['cur', 'pre']) {
+    for (const z of XRAY_ZONES) {
+      for (const col of z.items[era]) {
+        const t = targetOf(col);
+        assert.ok(t, `${era} ${col}: no target`);
+        if (z.key === 'records') { assert.equal(t, 'tile'); continue; }
+        assert.ok(ITEM_TARGETS[t], `${col}: unknown target ${t}`);
+        const owners = Object.entries(ITEM_TARGETS).filter(([, x]) => x[era].includes(col)).map(([k]) => k);
+        assert.deepEqual(owners, [t], `${era} ${col}: listed under ${owners.join(', ')}`);
+      }
+    }
+    for (const [k, x] of Object.entries(ITEM_TARGETS)) for (const col of x[era]) assert.ok(data.cats[era].includes(col), `${k}: ${col} is not a ${era} column`);
+  }
+});
+
+test('the 194 Vaughan Rd findings point at the objects and areas they name', () => {
+  assert.equal(targetOf('STAIRWELL - WALLS AND CEILING'), 'stairWall');
+  assert.equal(targetOf('BUILDING CLEANLINESS'), 'corridor');
+  assert.equal(targetOf('EXTERIOR GROUNDS'), 'yard');
+  assert.equal(targetOf('EXT. RECEPTACLE STORAGE AREA'), 'extWaste');
+  // only places the data doesn't pin down are illustrative areas
+  assert.equal(isAreaTarget('corridor'), true);
+  assert.equal(isAreaTarget('yard'), true);
+  for (const k of ['stairWall', 'extWaste', 'steps', 'walls']) assert.equal(isAreaTarget(k), false);
+  // the objects are also coloured by their item's rating
+  assert.deepEqual(spotsOf('STAIRWELL - WALLS AND CEILING'), ['stairWall']);
+  assert.deepEqual(spotsOf('EXT. RECEPTACLE STORAGE AREA'), ['extWaste']);
+});
+
+// ---- coverage of the whole dataset ---------------------------------------------------------------------------
+test('dataset-wide: every item column of both files, in every record, has a target on the model', () => {
+  const cols = [...data.cats.cur, ...data.cats.pre];
+  const cov = targetCoverage(cols);
+  assert.deepEqual(cov.missing, [], `items with no target: ${cov.missing.join(', ')}`);
+  assert.equal(cov.items, 69);                 // 50 + 20, GRAFFITI shared by both systems
+  // no rating hides outside the item columns: any other column whose values all look like ratings
+  // (a renamed or added item) would show up here
+  for (const era of ['cur', 'pre']) {
+    const recs = data.records.filter((r) => r.era === era);
+    const raw = Object.keys(recs[0].raw ?? {});
+    const ratingLike = raw.filter((c) => !data.cats[era].includes(c)).filter((c) => {
+      const vals = recs.map((r) => String(r.raw[c] ?? '').trim()).filter(Boolean);
+      return vals.length > recs.length * 0.02 && vals.every((v) => /^([0-5]|N\/A|NA)$/i.test(v));
+    });
+    assert.deepEqual(ratingLike, [], `${era}: rating-like columns with no place on the model`);
+    // and every item that was ever rated is one the model covers
+    for (const r of recs) for (const [c, v] of Object.entries(r.ratings)) if (v != null) assert.ok(targetOf(c), `${c} rated but not mapped`);
+  }
+});
+
+test('every physical item points at an object of its own kind; amenities only where the records rate them', () => {
+  // the two reported gaps: each has its own object now, not the shared corridor
+  assert.equal(targetOf('POOLS'), 'pool');
+  assert.equal(targetOf('MAIL RECEPTACLES'), 'mail');
+  for (const [col, t] of [['LAUNDRY ROOM', 'laundry'], ['LAUNDRY_ROOMS', 'laundry'], ['STORAGE AREAS/LOCKERS MAINT.', 'lockers'], ['LOBBY FLOORS', 'lobbyFloor'],
+    ['LOBBY - WALLS AND CEILING', 'lobbyWall'], ['ENTRANCE_LOBBY', 'lobbyWall'], ['FENCING', 'fence'], ['RETAINING WALLS', 'retaining'], ['CATCH BASINS / STORM DRAINAGE', 'drains'],
+    ['ACCESSORY BUILDINGS', 'shed'], ['CLOTHING DROP BOXES', 'dropBox'], ['INTERCOM', 'intercom'], ['STAIRWELL LIGHTING', 'stairLight'], ['OTHER AMENITIES', 'amenity'], ['OTHER_FACILITIES', 'amenity']]) {
+    assert.equal(targetOf(col), t, col);
+  }
+  // only building-wide conditions are left on the representative corridor
+  assert.deepEqual(new Set(targetCoverage([...data.cats.cur, ...data.cats.pre]).byTarget.corridor), new Set(['BUILDING CLEANLINESS', 'COMMON AREA PESTS', 'GRAFFITI']));
+  // a gated amenity always has a representative area to fall back on
+  for (const [k, t] of Object.entries(ITEM_TARGETS)) {
+    if (t.gated) assert.ok(t.fallback && ITEM_TARGETS[t.fallback], `${k}: no fallback`);
+    if (t.fallback) assert.ok(!ITEM_TARGETS[t.fallback].gated, `${k}: falls back on another amenity`);
+  }
+  // applicability from the records: 540 Sherbourne St rates its pool; 1385 Midland Ave has none on record
+  const evalsOf = (rsn) => data.records.filter((r) => String(r.rsn) === String(rsn));
+  assert.ok(appliesTo(evalsOf(4153523)).has('pool'));
+  assert.ok(appliesTo(evalsOf(4153523)).has('lockers'));
+  assert.ok(!appliesTo(evalsOf(4152760)).has('pool'));
+  // the panel opens the item in its own category, wherever its object stands
+  assert.equal(zoneOfItem('INTERCOM'), 'systems');
+  assert.equal(zoneOfItem('INT. LOBBY / HALLWAY LIGHTING'), 'systems');
+  assert.equal(zoneOfItem('POOLS'), 'shared');
 });

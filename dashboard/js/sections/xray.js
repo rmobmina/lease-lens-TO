@@ -6,7 +6,7 @@
 // The scene is ../xray/scene.js (Three.js, lazy-loaded); data work is ../xray-model.js.
 
 import { itemLabel, itemProblemRates, inspectionAge, ageText, staleNote } from '../model.js';
-import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass, scaleFor, ITEM_SPOTS } from '../xray-model.js';
+import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass, scaleFor, ITEM_SPOTS, ITEM_TARGETS, targetOf, isAreaTarget, findingOf, appliesTo, zoneOfItem } from '../xray-model.js';
 import { pct, fmt, esc, titleCase, formatDate, cssVar, signed } from '../ui.js';
 import { renderTimeline } from './xray-timeline.js';
 import { reducedMotion } from '../motion.js';
@@ -76,11 +76,11 @@ export function renderXray(ctx, M, xs) {
 
   // A new building resets the inspection being shown and the history selection. Older
   // states (X-Ray / Exploded views) open as the cutaway; the retired "How it works" tab opens the methodology.
-  if (xs.rsn !== rsn) Object.assign(xs, { rsn, evalUid: null, tab: 'model', items: false, tlPick: null });
+  if (xs.rsn !== rsn) Object.assign(xs, { rsn, evalUid: null, tab: 'model', items: false, tlPick: null, item: null });
   if (xs.tab === 'method') { xs.tab = 'model'; requestAnimationFrame(openMethod); }
   if (!MODES.includes(xs.mode)) xs.mode = xs.mode ? 'cutaway' : 'exterior';
   if (xs.mode === 'focus' && !xs.zone) xs.mode = 'cutaway';
-  if (!xs.zone) xs.items = false;
+  if (!xs.zone) { xs.items = false; xs.item = null; }
   const latestInPeriod = pm.latestByRsn.get(rsn);
   const rec = all.find((r) => r.uid === xs.evalUid) ?? latestInPeriod ?? all.at(-1);
   const isDefault = rec === (latestInPeriod ?? all.at(-1));
@@ -106,7 +106,7 @@ export function renderXray(ctx, M, xs) {
   // measure their real size; the guided story always shows the model.
   if (!TABS.includes(xs.tab) || document.body.classList.contains('is-story')) xs.tab = 'model';
   showTab(xs.tab);
-  if (xs.tab === 'model') renderStage(profile, xs, entry);
+  if (xs.tab === 'model') renderStage(profile, xs, entry, all);
   else disposeXray();
   if (xs.tab === 'history') renderHistory(points, rec, pm, M, xs);
 }
@@ -226,7 +226,7 @@ function renderZoneList(profile, xs) {
           <span class="xr-zone-text"><b>${esc(meta.label)}</b><small><span class="visually-hidden">${esc(STATUS[z.status].label)}: </span>${countWords(z)}</small></span>
           <span class="xr-zone-pct">${z.share == null ? '—' : pct(z.share)}</span></button>
         <div class="xr-zone-more" id="xr-zone-more-${k}"${sel ? '' : ' hidden'}>
-          ${sel ? `<p>${zoneFinding(z, profile.rec.era)}</p>
+          ${sel ? `${poorList(z, profile, xs)}
           ${z.items.length ? `<button type="button" class="link-btn xr-items-open">View all ${z.items.length} item${z.items.length === 1 ? '' : 's'} <span aria-hidden="true">→</span></button>` : ''}` : ''}
         </div></li>`;
     }).join('')}</ul>`;
@@ -245,6 +245,46 @@ function renderZoneList(profile, xs) {
     });
   });
   box.querySelector('.xr-items-open')?.addEventListener('click', () => showItems(true));
+  box.querySelectorAll('.xr-find').forEach((b) => {
+    b.addEventListener('click', () => selectFinding(xs.item === b.dataset.col ? null : b.dataset.col));
+    b.addEventListener('mouseenter', () => scene3d?.api?.hoverItem(b.dataset.col));
+    b.addEventListener('mouseleave', () => scene3d?.api?.hoverItem(null));
+  });
+}
+
+// The selected category's poorly rated items, each a button that shows it on the model. The swatch and badge
+// are the item's OWN rating colour (the category row above keeps its severity colour): the same colour as
+// its callout, the marker at the end of the line, the outline on the model and its record tile.
+function poorList(z, profile, xs) {
+  const poor = z.items.filter((i) => i.poor).sort((a, b) => a.rating - b.rating || itemLabel(a.col).localeCompare(itemLabel(b.col)));
+  if (!poor.length) return `<p>${zoneFinding(z, profile.rec.era)}</p>`;
+  const S = profile.scale;
+  return `<p>${esc(STATUS[z.status].label)}. Select one to see it on the model:</p>
+    <ul class="xr-finds" aria-label="Items rated poorly in ${esc(zoneByKey.get(z.key).label)}">${poor.map((i) => {
+      const t = targetOf(i.col), area = isAreaTarget(t), on = xs.item === i.col;
+      const T = ITEM_TARGETS[t];
+      const where = t === 'tile' ? 'its tile on the inspection sheet' : !T ? 'not modelled' : `${T.label.toLowerCase()}${T.illustrative ? ' (illustrative)' : ''}`;
+      return `<li><button type="button" class="xr-find${on ? ' is-on' : ''}" data-col="${esc(i.col)}" aria-pressed="${on}">
+        <span class="xr-swatch r-${ratingClass(i.rating, S)}" aria-hidden="true"></span>
+        <span class="xr-find-text"><b>${esc(itemLabel(i.col))}</b><small>On the model: ${esc(where)}</small></span>
+        <span class="xr-find-num r-${ratingClass(i.rating, S)}">${i.rating}<span class="xr-find-of"> of ${S.max}</span></span></button></li>`;
+    }).join('')}</ul>`;
+}
+
+// One finding chosen (an item column of the selected category), or none: its target is emphasised on the
+// model and, in Focus, framed.
+function selectFinding(col) {
+  if (!lastCtx) return;
+  const xs = lastCtx.xs;
+  if ((col ?? null) === (xs.item ?? null)) return;
+  const refocus = document.activeElement?.closest?.('[data-col]')?.dataset.col;
+  xs.item = col;
+  if (col && xs.mode === 'exterior') xs.mode = 'focus';
+  rerender();
+  if (refocus) {
+    const el = document.querySelector(`#xr-zones .xr-find[data-col="${CSS.escape(refocus)}"], #xr-panel [data-col="${CSS.escape(refocus)}"] summary, #xr-panel .xr-na-item[data-col="${CSS.escape(refocus)}"]`);
+    el?.focus({ preventScroll: true });
+  }
 }
 
 // The item list replaces the category list in the side panel (and back), moving focus with it.
@@ -263,7 +303,8 @@ function showItems(on) {
 // A rating tile on the model was chosen: open that category's item list at the item.
 function openItem(col, zone = 'records') {
   if (!lastCtx) return;
-  Object.assign(lastCtx.xs, { zone, mode: 'focus', items: true });
+  zone = zoneOfItem(col) ?? zone;          // the item's own category (the intercom stands at the doors, in the façade)
+  Object.assign(lastCtx.xs, { zone, mode: 'focus', items: true, item: col });
   rerender();
   requestAnimationFrame(() => {
     const el = document.querySelector(`#xr-panel [data-col="${CSS.escape(col)}"]`);
@@ -283,6 +324,7 @@ function selectZone(zone) {
   const refocus = document.activeElement?.closest?.('.xr-zone') ? document.activeElement.dataset.zone : null;
   xs.zone = zone;
   xs.items = false;
+  xs.item = null;
   if (zone) xs.mode = 'focus';
   else if (xs.mode === 'focus') xs.mode = 'cutaway';
   rerender();
@@ -344,7 +386,7 @@ function renderPanel(profile, xs, M, prevSame) {
     const beforeTxt = !prevSame ? 'No earlier inspection in this scoring system.'
       : before == null ? `Not rated (${prevSame.naCats.includes(i.col) ? 'N/A' : 'blank'}) on ${formatDate(prevSame.date)}.`
         : `Rated ${before} of ${S.max} on ${formatDate(prevSame.date)}.`;
-    return `<li class="xr-item${i.poor ? ' is-poor' : ''}" data-col="${esc(i.col)}"><details>
+    return `<li class="xr-item${i.poor ? ' is-poor' : ''}" data-col="${esc(i.col)}"><details${xs.item === i.col ? ' open' : ''}>
       <summary><span class="xr-item-name">${esc(itemLabel(i.col))}</span>
         <span class="xr-item-rating">${pips(i.rating, S)}<span class="xr-item-num">${i.rating} of ${S.max}</span>${i.poor ? '<span class="xr-tag">poor</span>' : ''}</span></summary>
       <dl class="xr-item-more">
@@ -354,7 +396,8 @@ function renderPanel(profile, xs, M, prevSame) {
         ${city ? `<dt>Across Toronto</dt><dd>${pct(city.share, 1)} of ${fmt.n(city.rated)} buildings had this item rated poorly in their latest ${rec.era === 'cur' ? '2023 – now' : '2017 – 2023'} evaluation.</dd>` : ''}
       </dl></details></li>`;
   };
-  const name = (i) => `<span data-col="${esc(i.col)}" tabindex="-1">${esc(itemLabel(i.col))}</span>`;
+  // N/A and blank items can be chosen too: they show on the model as "Not evaluated" (grey, hatched)
+  const name = (i) => `<button type="button" class="link-btn xr-na-item${xs.item === i.col ? ' is-on' : ''}" data-col="${esc(i.col)}" aria-pressed="${xs.item === i.col}">${esc(itemLabel(i.col))}</button>`;
   box.innerHTML = `<div class="bx-panel-head">
       <button type="button" class="link-btn bx-back-link" id="xr-items-back"><span aria-hidden="true">←</span> All categories</button>
       <h2 class="xr-panel-title" tabindex="-1"><span class="xr-swatch s-${z.status}" aria-hidden="true"></span>${esc(meta.label)}</h2>
@@ -373,15 +416,21 @@ function renderPanel(profile, xs, M, prevSame) {
     el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off);
     el.addEventListener('focusin', on); el.addEventListener('focusout', off);
   });
+  box.querySelectorAll('.xr-na-item').forEach((b) => b.addEventListener('click', () => selectFinding(xs.item === b.dataset.col ? null : b.dataset.col)));
+  // opening an item's details shows it on the model; closing the one shown clears it
+  box.querySelectorAll('.xr-item details').forEach((d) => d.addEventListener('toggle', () => {
+    const col = d.closest('[data-col]').dataset.col;
+    if (d.open) selectFinding(col); else if (xs.item === col) selectFinding(null);
+  }));
 }
 
 // where each category appears in the cutaway model (illustrative spaces, not real locations)
 const PLACE = {
   exterior: 'the whole façade and roof, outlined; its windows, walls, doors and balcony guards take their ratings’ colours',
-  shared: 'an illustrative corridor with unit doors and a stair; objects that stand for an item take its rating’s colour',
+  shared: 'an illustrative corridor with unit doors and an enclosed stair; objects that stand for an item take its rating’s colour. The lobby has its mailbox bank; laundry machines and storage lockers stand along the corridor where the building’s records rate them; building-wide conditions (cleanliness, pests, graffiti) point at the corridor as a representative area',
   systems: 'an illustrative services room: elevator shaft, air handling, electrical panels and pipes; objects that stand for an item take its rating’s colour',
-  grounds: 'illustrative ground-level parking and a waste room; objects that stand for an item take its rating’s colour',
-  records: 'an abstract inspection sheet beside the building, tinted by the category’s status, with one tile per record item showing its rating; paperwork has no place in the building',
+  grounds: 'illustrative ground-level parking and an indoor waste room, and beside the building an outdoor waste enclosure, the entrance walkway and a lawn standing for the grounds, plus a pool, amenity patio, fence, retaining wall, catch basin, shed or clothing drop box only where the building’s records rate one; objects that stand for an item take its rating’s colour',
+  records: 'an abstract inspection sheet beside the building, tinted by the category’s status, with one tile per record item showing its icon, name and rating; paperwork has no place in the building',
 };
 
 // ---- legend: one compact key for the model's colours --------------------------------------------------
@@ -443,7 +492,7 @@ function readPalette() {
   const c = cssVar;
   const names = ['facade', 'wallInside', 'glass', 'band', 'roof', 'roofEdge', 'parapet', 'penthouse', 'floor', 'slabEdge', 'concrete', 'partition', 'poche',
     'equipment', 'equipmentDark', 'cab', 'car', 'carGlass', 'paint', 'context', 'contextFaded', 'contextEdge', 'contextEdgeFaded', 'ground', 'plinth',
-    'base', 'frame', 'door', 'pad', 'paving', 'asphalt', 'trunk', 'foliage',
+    'base', 'frame', 'door', 'pad', 'lawn', 'pool', 'paving', 'asphalt', 'trunk', 'foliage',
     'room', 'roomEnd', 'roomFloor', 'trim', 'stair', 'metal', 'runner', 'unitDoor', 'light', 'panel', 'duct', 'pipe', 'bin', 'binAlt',
     'carBody', 'tire', 'board', 'cutLine', 'leader'];
   const kebab = (n) => n.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
@@ -497,7 +546,7 @@ function spotColours(profile) {
   return out;
 }
 
-function renderStage(profile, xs, entry) {
+function renderStage(profile, xs, entry, evals = []) {
   const stage = $('xr-stage');
   const statuses = Object.fromEntries(profile.zones.map((z) => [z.key, z.status]));
   const can3d = webgl();
@@ -537,6 +586,7 @@ function renderStage(profile, xs, entry) {
         onSelect: (zone) => selectZone(zone),
         onHover: (zone) => document.querySelectorAll('.xr-zone').forEach((b) => b.classList.toggle('is-hover', b.dataset.zone === zone)),
         onItem: (col, zone) => openItem(col, zone),
+        onFinding: (col) => selectFinding(col),
         onItemHover: (col) => { const cols = [].concat(col ?? []); document.querySelectorAll('#xr-panel [data-col]').forEach((el) => el.classList.toggle('is-hover', cols.includes(el.dataset.col))); },
         onContextLost: () => { disposeXray(); scene3d = { failed: true }; rerender(); },
       });
@@ -561,7 +611,8 @@ function renderStage(profile, xs, entry) {
     scene3d.key = entry;
     scene3d.recKey = null;
     scene3d.spotKey = null;
-    try { api.setBuilding(entry); } catch (err) {
+    // amenities (pool, laundry, fence…) are drawn only where this building's records rate them
+    try { api.setBuilding(entry, { applies: appliesTo(evals) }); } catch (err) {
       // never leave a blank stage: fall back to the 2D diagram
       console.error(err);
       disposeXray();
@@ -576,8 +627,20 @@ function renderStage(profile, xs, entry) {
   const spots = spotColours(profile);
   const sk = JSON.stringify(spots);
   if (scene3d.spotKey !== sk) { scene3d.spotKey = sk; api.setSpots(spots); }
+  api.setFindings(findingsFor(profile, xs));
+  api.setFinding(xs.item ?? null);
   api.setSelected(xs.zone);
   api.setMode(xs.mode);
+}
+
+// The selected category's findings for the model: every item rated poorly, plus the item chosen in the
+// list if it isn't one of them. Each carries its target (ITEM_TARGETS) and whether that is an illustrative area.
+function findingsFor(profile, xs) {
+  const z = xs.zone && profile.zones.find((d) => d.key === xs.zone);
+  if (!z) return [];
+  const S = profile.scale;
+  return z.items.filter((i) => (i.status === 'rated' && i.poor) || i.col === xs.item).map((i) => findingOf(i, z.key, S));
+
 }
 
 let webglCache = null;
@@ -706,7 +769,7 @@ function renderPick(p, shownRec) {
     <button type="button" class="btn btn-sm ${isShown ? '' : 'btn-primary'}" id="xr-tl-open">${isShown ? 'View in Inspection' : 'Inspect this evaluation'}</button>`;
   $('xr-tl-open').addEventListener('click', () => {
     const xs = lastCtx.xs;
-    if (!isShown) { xs.evalUid = p.rec.uid; xs.zone = null; xs.items = false; if (xs.mode === 'focus') xs.mode = 'cutaway'; }
+    if (!isShown) { xs.evalUid = p.rec.uid; xs.zone = null; xs.items = false; xs.item = null; if (xs.mode === 'focus') xs.mode = 'cutaway'; }
     setTab('model', { focus: true });
   });
 }
@@ -763,7 +826,8 @@ function wire() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented || dlg.open || !lastCtx || $('xr-main').hidden || !document.querySelector('[data-view="xray"]:not([hidden])')) return;
     if (e.target.closest?.('.ll-select, .ll-select-pop, .popover')) return;
-    if (lastCtx.xs.items) showItems(false);
+    if (lastCtx.xs.item && !lastCtx.xs.items) selectFinding(null);
+    else if (lastCtx.xs.items) showItems(false);
     else if (lastCtx.xs.zone) selectZone(null);
   });
 }
@@ -780,7 +844,7 @@ function renderMethod() {
     ${here ? `<p><b>This building:</b> ${here}</p>` : ''}`)}
   ${sec('Illustrative interiors', `<p>Exterior geometry is based on available building data. Interior spaces are illustrative and do not represent the actual floor plan.</p>
     <p><b>Cutaway</b> opens one corner of the building at street level, a box a few storeys high, and keeps the rest of the sourced massing solid. Inside is the same short stack of generic rooms for every building: ground-level parking and a waste room, a services room (elevator shaft, air handling, electrical panels, pipes) and a corridor with unit doors and a stair. Only their size follows the real wing; the slabs around them follow the real outline. While you orbit, the opening moves to the street corner facing you.</p>
-    <p><b>Focus</b> outlines one category's room and dims the others. Each room's floor carries a light tint of the category's status. Objects that match an inspection item take the colour of that item's actual rating, from blue (highest) to red (lowest): the stair and handrail, the corridor walls and floor, the elevator, the electrical panels, the air-handling unit, the lights, the parking bays and the waste carts, and, when the exterior is chosen, the windows, outside walls, doors and balcony guards. An object that stands for several items takes the lowest rating among them; one whose items were not applicable or not recorded is grey. Hover over one for its items and ratings, or select it to find them in the list. The colour is the rating, not a picture of the object's condition, and items with no matching object stay in the list only. Safety and records has no room: it is a board beside the building, tinted by the same status, with one tile per record item. The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
+    <p><b>Focus</b> outlines one category's room and dims the others. Each room's floor carries a light tint of the category's status. Objects that match an inspection item take the colour of that item's actual rating, from blue (highest) to red (lowest): the stair and handrail, the corridor walls and floor, the elevator, the electrical panels, the air-handling unit, the lights, the parking bays and the waste carts, and, when the exterior is chosen, the windows, outside walls, doors and balcony guards. An object that stands for several items takes the lowest rating among them; one whose items were not applicable or not recorded is grey. Hover over one for its items and ratings, or select it to find them in the list. When a category is chosen, each item rated poorly gets a callout whose line ends on the object it is about, outlined in the category’s status colour (the same colour as its swatch in the list); choose an item to emphasise it. Items the City rates without a more precise place (building cleanliness, pests, the lobby, the grounds) point at a representative area instead, outlined with a dashed line and labelled illustrative. The colour is the rating, not a picture of the object's condition, and items with no matching object stay in the list only. Safety and records has no room: it is a board beside the building, tinted by the same status, with one tile per record item. The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
     <p><b>Colour shows categories, not locations.</b> A tinted part means inspectors rated items in that category poorly. It doesn't mean that part of the real building is damaged, and the records tiles beside the building are an abstract layer: paperwork has no place in the building. Category status is not a certified safety-risk score.</p>`)}
   ${sec('Inspection categories', `<p>LeaseLens groups the City's inspection items into five categories. The grouping is ours, based on the item names; the City publishes the items, not the groups.</p>
     <p><b>Category status.</b> Share rated poorly = poorly rated items ÷ applicable (rated) items in the category. <i>No poor ratings</i>: none. <i>Some poor ratings</i>: at least one. <i>Concentrated</i>: at least ${CONCENTRATED.minPoor} items and at least ${CONCENTRATED.minShare * 100}% of applicable items, both required because the exterior category has only four items. <i>Not evaluated</i>: no applicable items. Missing data is never shown as a pass.</p>
