@@ -8,6 +8,7 @@ import { snapshot, play } from '../chart-motion.js';
 
 const CLIP = 30; // changes beyond ±30 are grouped into the end bars (labelled)
 
+// The re-inspection changes chart.
 export function renderChanges(ctx, state) {
   const { pairs: allPairs, pm, ward } = ctx;
   const label = document.querySelector('#change-start input[value="low"] + span');
@@ -103,6 +104,7 @@ export function renderChanges(ctx, state) {
   </ul>`;
 }
 
+// The tooltip for one bar of score changes.
 function binTip(b, total) {
   const label = b.k === -CLIP ? `Dropped ${CLIP}+ points` : b.k === CLIP ? `Rose ${CLIP}+ points` : b.k === 0 ? 'No change' : `${b.k > 0 ? 'Rose' : 'Dropped'} ${Math.abs(b.k)} point${Math.abs(b.k) === 1 ? '' : 's'}`;
   return `<div class="tt-title">${label}</div><dl><dt>Re-inspections</dt><dd><b>${fmt.n(b.n)}</b> (${pct(b.n / total, 1)})</dd></dl>`;

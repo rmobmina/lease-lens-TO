@@ -42,6 +42,7 @@
 
   // ---------------------------------------------------------------- slope chart
   const slope = {};
+  // Draw the slope chart of first and latest scores.
   function drawSlope() {
     const host = document.getElementById('slope');
     host.innerHTML = '';
@@ -100,6 +101,7 @@
     updateSlope();
   }
 
+  // The building line nearest a pointer position, within 8 pixels.
   function nearest(px, py) {
     const { x0, x1, y } = slope;
     const t = Math.max(0, Math.min(1, (px - x0) / (x1 - x0)));
@@ -114,10 +116,12 @@
     return best;
   }
 
+  // The tooltip for one building's change.
   function tipHtml(c) {
     return `<b>${c.address}</b><br>${longDate(c.first.date)}: <b>${fmtScore(c.first.score)}</b><br>${longDate(c.latest.date)}: <b>${fmtScore(c.latest.score)}</b><br>${dirWords(c)}`;
   }
 
+  // Draw one building's line and, optionally, its end labels.
   function drawBuilding(g, c, { labels = true } = {}) {
     const { x0, x1, y } = slope;
     g.append('line').attr('x1', x0).attr('x2', x1).attr('y1', y(c.first.score)).attr('y2', y(c.latest.score))
@@ -131,6 +135,7 @@
     g.append('text').attr('class', 'direct strong').attr('x', x1 + 28).attr('y', y(c.latest.score) + 4).text(`${fmtScore(c.latest.score)} (${fmtDelta(c.delta)})`);
   }
 
+  // Highlight the lines that match the chosen mode and hovered bin.
   function updateSlope() {
     if (!slope.lines) return;
     const test = MODES[state.mode].test;
@@ -176,6 +181,7 @@
   const CLAMP = 30;
   const binOf = (d) => Math.max(-CLAMP, Math.min(CLAMP, d > 0 ? Math.ceil(d) : d < 0 ? Math.floor(d) : 0));
   const hist = {};
+  // Draw the histogram of score changes.
   function drawHist() {
     const host = document.getElementById('hist');
     host.innerHTML = '';
@@ -225,6 +231,7 @@
     updateHist();
   }
 
+  // Highlight the histogram bars for the chosen mode.
   function updateHist() {
     if (!hist.bars) return;
     const test = MODES[state.mode].test;
@@ -244,6 +251,7 @@
 
   // ---------------------------------------------------------------- building lookup
   let index; // label -> change row or single row
+  // Index every building by address for the search box.
   function buildLookup() {
     index = new Map();
     const all = [...D.changes, ...D.singles];
@@ -264,6 +272,7 @@
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   }
 
+  // Show one building's first and latest scores in the readout.
   function select(c) {
     state.selected = c;
     const out = document.getElementById('readout');

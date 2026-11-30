@@ -1,13 +1,17 @@
 // Small D3 chart helpers shared by all views. Each helper appends to a container element.
 
+// The current value of a CSS custom property.
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// The colour of a scoring system.
 const eraColor = (era) => css(era === 'pre' ? '--pre' : '--cur');
 // Period is also encoded by shape (redundant with colour): pre-2023 circle, 2023+ triangle, cross-period diamond.
 const ERA_SHAPE = { pre: 'circle', cur: 'triangle', cross: 'diamond' };
+// The marker shape of a scoring system.
 const eraShape = (era) => ERA_SHAPE[era] ?? 'circle';
 const SYMBOLS = { circle: d3.symbolCircle, triangle: d3.symbolTriangle, diamond: d3.symbolDiamond, square: d3.symbolSquare };
 // d3.symbol path for a named shape, sized to the same area as a circle of radius r
 const symbolPath = (shape, r) => d3.symbol(SYMBOLS[shape] ?? d3.symbolCircle, Math.PI * r * r)();
+// Legend entries for a list of scoring systems.
 const eraLegendItems = (eras) => eras.map((e) => ({ color: eraColor(e), label: LL.ERA[e]?.label ?? e, shape: eraShape(e) }));
 const fmt = {
   n: d3.format(','),
@@ -49,6 +53,7 @@ const tip = {
   },
   hide() { if (this.el) this.el.hidden = true; },
 };
+// Show a tooltip on hover for every element in a selection.
 function bindTip(sel, htmlFn) {
   sel.on('mouseenter', (ev, d) => tip.show(htmlFn(d), ev))
     .on('mousemove', (ev) => tip.move(ev))
@@ -65,6 +70,7 @@ function encoding(parent, spec) {
   return div;
 }
 
+// Create an element with attributes and inner HTML.
 function el(tag, attrs = {}, html = '') {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -74,6 +80,7 @@ function el(tag, attrs = {}, html = '') {
   return e;
 }
 
+// A titled chart card appended to a parent.
 function card(parent, title, sub) {
   const c = el('div', { class: 'card' });
   c.appendChild(el('h3', {}, title));
@@ -82,6 +89,7 @@ function card(parent, title, sub) {
   return c;
 }
 
+// A legend of colour swatches appended to a parent.
 function legend(parent, items, square = false) {
   const d = el('div', { class: 'legend' });
   d.innerHTML = items.map((i) => `<span><span class="sw ${square ? 'sq' : ''} ${i.shape ?? ''}" style="background:${i.color}"></span>${i.label}</span>`).join('');
@@ -97,6 +105,7 @@ function frame(parent, { width, height = 300, margin = {} } = {}) {
   const g = svg.append('g').attr('transform', `translate(${m.left},${m.top})`);
   return { svg, g, w: W - m.left - m.right, h: height - m.top - m.bottom, m };
 }
+// Draw a chart's axes, gridlines and axis labels.
 function axes(f, x, y, { xLabel, yLabel, xTicks, yTicks, xFormat, yFormat, yGrid = true } = {}) {
   if (yGrid) f.g.append('g').attr('class', 'gridlines').call(d3.axisLeft(y).ticks(yTicks || 6).tickSize(-f.w).tickFormat(''));
   const xa = d3.axisBottom(x); if (xTicks != null) xa.ticks(xTicks); if (xFormat) xa.tickFormat(xFormat);
@@ -151,7 +160,8 @@ function scatter(parent, data, { x: xAcc, y: yAcc, xDomain, yDomain = [0, 100], 
   if (overlay) overlay(f, xs, ys);
   return { f, xs, ys };
 }
-function hash(s) { // deterministic jitter in [0,1)
+// A deterministic jitter in [0, 1) from a string.
+function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return ((h >>> 0) % 10000) / 10000;

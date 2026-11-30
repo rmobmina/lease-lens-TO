@@ -5,6 +5,7 @@
 import { pearson, ageGroups } from '../model.js';
 import { tip, hash, buildingTip, svgIn, legendKey, cssVar, fmt, empty, setFinding, chartHeight, titleCase, esc } from '../ui.js';
 
+// The building age and score chart.
 export function renderAge(ctx) {
   const { latest, ward, selected, pm } = ctx;
   const box = document.getElementById('age-chart');

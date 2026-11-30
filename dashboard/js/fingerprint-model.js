@@ -129,6 +129,7 @@ export function eraProfile(rec, cats, labelFn) {
 // `comparable`: both sides rated on the same scale (same system). Only comparable rows can count as "rated
 // differently"; a low rating on either side always counts as "rated low in either building".
 export const ITEM_FILTERS = ['all', 'diff', 'low'];
+// One row per item group comparing two buildings' ratings.
 export function pairRows(pa, pb) {
   const sameSystem = pa.era === pb.era;
   return pa.groups.map((ga, gi) => {
@@ -150,6 +151,7 @@ export function pairRows(pa, pb) {
     return { key: ga.key, label: ga.label, a: { low: ga.low, rated: ga.rated }, b: { low: gb.low, rated: gb.rated }, rows };
   });
 }
+// True when a row passes the comparison filter.
 export const rowMatches = (row, filter) => (filter === 'diff' ? row.diff : filter === 'low' ? row.low : true);
 
 // The one-line observation under the two summaries, as data (the view words it). Score wording only when the two
@@ -172,7 +174,9 @@ export function pairObservation(pa, pb) {
 // Which of the four rating steps a mark is on its own system's scale, worst first:
 //   lowest · low (the two "low" marks) · mid (below the top mark) · top
 export const RATING_STEPS = ['lowest', 'low', 'mid', 'top'];
+// Which step of the scale a rating falls on: lowest, low, mid or top.
 export const ratingStep = (v, S) => (v <= S.lowMax ? (v === S.min ? 'lowest' : 'low') : v === S.max ? 'top' : 'mid');
+// How many rated items fall on each step of the scale.
 export function stepCounts(items, S) {
   const n = { lowest: 0, low: 0, mid: 0, top: 0 };
   for (const i of items) if (i.status === 'rated') n[ratingStep(i.rating, S)]++;
@@ -207,7 +211,9 @@ export function profileDistance(a, b, cats) {
   return d;
 }
 
+// How many items a record has rated low.
 const lowCount = (r, cats) => cats.reduce((n, c) => n + (r.ratings[c] != null && r.ratings[c] <= LOW_MAX ? 1 : 0), 0);
+// Sort records by RSN.
 const byRsn = (a, b) => d3.ascending(a.rsn, b.rsn);
 
 // Overall scores held by at least two buildings (so a same-score pair exists).
@@ -247,6 +253,7 @@ export function sameScoreMatch(rec, latest, cats) {
   return pool.length ? d3.greatest(pool, (r) => profileDistance(rec, r, cats)) : null;
 }
 
+// The building with this one's score (or within one point) whose categories differ most.
 export function contrastFor(rec, latest, cats) {
   for (const tol of [0, 1]) {
     const pool = latest.filter((r) => r.rsn !== rec.rsn && Math.abs(r.score - rec.score) <= tol);

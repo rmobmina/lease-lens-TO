@@ -18,6 +18,7 @@ export const VIEW = {
 const DATA_URL = 'data/hero/toronto-hero.json';
 const DEG = Math.PI / 180;
 
+// The isometric projection for a view's bearing and elevation.
 export function project(view) {
   const b = view.bearing * DEG, e = view.elevation * DEG;
   const fx = Math.sin(b), fy = Math.cos(b);        // forward (into the screen)
@@ -74,8 +75,10 @@ export function decode(doc) {
   };
 }
 
+// Cubic ease-out for 0 to 1.
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3));
 
+// Draw the homepage's 3D city on a canvas and return controls for it.
 export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onReady, colors } = {}) {
   const doc = await fetch(DATA_URL).then((r) => { if (!r.ok) throw new Error(`hero data ${r.status}`); return r.json(); });
   const D = decode(doc);
@@ -119,6 +122,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     orderBearing = view.bearing;
   }
 
+  // Match the canvas to its box and the screen's pixel ratio.
   function size() {
     const r = host.getBoundingClientRect();
     W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
@@ -142,6 +146,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     g.closePath();
   };
 
+  // Draw one frame of the city, with the intro rise while it plays.
   function draw(now) {
     const t = intro && t0 != null ? now - t0 : Infinity;
     const P = project(view);
@@ -241,6 +246,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
 
   // Pointer: a gentle parallax and hover on RentSafeTO buildings (fine pointers only).
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  // Tilt the view toward the pointer and highlight the rental under it.
   function onMove(e) {
     const r = host.getBoundingClientRect();
     const u = (e.clientX - r.left) / r.width - 0.5, v = (e.clientY - r.top) / r.height - 0.5;
@@ -255,7 +261,9 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     if (hit >= 0) { label.style.left = `${e.clientX - r.left + 14}px`; label.style.top = `${e.clientY - r.top + 14}px`; }
     kick();
   }
+  // Return to the resting view and clear the highlight.
   function onLeave() { Object.assign(target, VIEW); hover = -1; label.hidden = true; host.style.cursor = ''; kick(); }
+  // Open the rental that was clicked.
   function onClick(e) {
     const r = host.getBoundingClientRect();
     const hit = pick(e.clientX - r.left, e.clientY - r.top);

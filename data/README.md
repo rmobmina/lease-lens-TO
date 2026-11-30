@@ -12,6 +12,7 @@ Each row is **one inspection (evaluation) of one building**. A building can appe
 
 The two systems score different things on different scales. **Their scores should not be compared with each other.**
 
+Every field, with its type, allowed values and missing values, is listed in the [data dictionary](../DATA_DICTIONARY.md).
 How LeaseLens reads and cleans these files, and which rows it leaves out, is described in [docs/data-notes.md](../docs/data-notes.md).
 The code that does it is [shared/js/data.js](../shared/js/data.js).
 

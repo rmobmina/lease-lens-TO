@@ -27,6 +27,7 @@ const ICONS = {
 // any other record item: a document
 const FALLBACK = { short: '', d: 'M6 3h9l4 4v14H6z M15 3v4h4 M9 12h6 M9 15.5h6' };
 
+// A record item's icon and short label, or the document icon for others.
 export function recordIcon(col) {
   const i = ICONS[col];
   return i ? { ...i, known: true } : { ...FALLBACK, known: false };

@@ -31,6 +31,7 @@ export function clean(raw) {
   return s;
 }
 
+// The saved display settings, or the defaults.
 export function read() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
@@ -40,10 +41,12 @@ export function read() {
   } catch { return { ...DEFAULTS }; }
 }
 
+// Save the display settings and drop the old theme-only key.
 export function save(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(LEGACY_THEME_KEY); } catch { /* storage unavailable */ }
 }
 
+// Apply display settings to the page's root element.
 export function apply(s, root = document.documentElement) {
   const set = (name, v) => { if (v) root.dataset[name] = v; else delete root.dataset[name]; };
   set('theme', s.theme === 'system' ? null : s.theme);
@@ -54,6 +57,7 @@ export function apply(s, root = document.documentElement) {
   if (s.font === 'legible') loadLegibleFont();
 }
 
+// Load the legible typeface the first time it is chosen.
 function loadLegibleFont() {
   if (document.getElementById('font-legible')) return;
   const l = document.createElement('link');
@@ -61,5 +65,6 @@ function loadLegibleFont() {
   document.head.append(l);
 }
 
+// True when the page is showing its dark theme.
 export const isDark = (root = document.documentElement) =>
   (root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);

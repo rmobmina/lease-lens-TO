@@ -36,6 +36,7 @@ const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[‐-―
 const CHEVRON = '<svg class="ll-select-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>';
 const CHECK = '<svg class="ll-select-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 
+// Replace a native select with an accessible custom listbox that keeps the select in sync.
 export function enhanceSelect(select, { search = false, searchLabel = 'Search', placeholder = 'Search…', labelledBy = null, className = '' } = {}) {
   if (!select || select._ll) return select?._ll;
   const id = `ll-select-${++uid}`;
@@ -93,6 +94,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     visible = items;
     sync();
   }
+  // Show the select's current choice on the trigger button.
   function sync() {
     const cur = select.selectedIndex;
     const it = items[cur];
@@ -115,6 +117,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
 
   // ---- open / close ------------------------------------------------------------------------------------------
   const isOpen = () => !pop.hidden && trigger.getAttribute('aria-expanded') === 'true';
+  // Open the menu with the selected (or first or last) option active.
   function open(start = 'selected') {
     if (isOpen() || select.disabled || !trigger.getClientRects().length) return;   // never from a hidden field
     if (openOne && openOne !== api) openOne.close(false);
@@ -131,6 +134,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     if (input) input.focus({ preventScroll: true });
     addGlobal();
   }
+  // Close the menu, returning focus to the trigger unless told not to.
   function close(returnFocus = true) {
     if (!isOpen()) return;
     trigger.setAttribute('aria-expanded', 'false');
@@ -141,6 +145,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     play(false);
     if (returnFocus) trigger.focus({ preventScroll: true });
   }
+  // Animate the menu open or closed from wherever it currently is.
   function play(show) {
     // Interruptible: a running animation is cancelled and the next one starts from where the menu visibly is.
     const from = anim ? { opacity: getComputedStyle(pop).opacity, transform: getComputedStyle(pop).transform } : null;
@@ -196,11 +201,13 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     if (input) input.setAttribute('aria-expanded', String(visible.length > 0));
     setActive(visible.length ? firstEnabled(1) : -1);
   }
+  // The first enabled option from the top or bottom of the visible list.
   function firstEnabled(dir) {
     if (dir > 0) return visible.findIndex((x) => !x.disabled);
     for (let k = visible.length - 1; k >= 0; k--) if (!visible[k].disabled) return k;
     return -1;
   }
+  // Highlight one option and scroll it into view.
   function setActive(k, align = 'nearest') {
     items.forEach((x) => x.el.classList.remove('is-active'));
     active = k;
@@ -214,6 +221,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     else if (top < st) list.scrollTop = top;
     else if (top + h > st + lh) list.scrollTop = top + h - lh;
   }
+  // Move the highlight by a number of options, skipping disabled ones.
   function move(by) {
     if (!visible.length) return;
     let k = active < 0 ? (by > 0 ? -1 : visible.length) : active;
@@ -227,6 +235,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     }
     if (visible[k] && !visible[k].disabled) setActive(k);
   }
+  // Choose an option, update the select and fire change if it changed.
   function choose(it) {
     if (!it || it.disabled) return;
     const changed = select.selectedIndex !== it.i;
@@ -266,6 +275,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
   });
   input?.addEventListener('input', () => filter());
   input?.addEventListener('keydown', listKeys);
+  // Keyboard handling inside the open menu.
   function listKeys(e) {
     const k = e.key;
     if (k === 'ArrowDown') { e.preventDefault(); if (e.altKey) return; move(1); }
@@ -298,11 +308,13 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
   const onDocDown = (e) => { if (!pop.contains(e.target) && !wrap.contains(e.target)) close(false); };
   const onReflow = () => place();
   const onScroll = (e) => { if (!pop.contains(e.target)) place(); };
+  // Listen for outside clicks, resizes and scrolls while the menu is open.
   function addGlobal() {
     document.addEventListener('pointerdown', onDocDown, true);
     window.addEventListener('resize', onReflow);
     document.addEventListener('scroll', onScroll, true);
   }
+  // Stop listening for outside clicks, resizes and scrolls.
   function removeGlobal() {
     document.removeEventListener('pointerdown', onDocDown, true);
     window.removeEventListener('resize', onReflow);
@@ -318,6 +330,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
   return api;
 }
 
+// Escape text for use in HTML.
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

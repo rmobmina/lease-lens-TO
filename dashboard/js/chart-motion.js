@@ -18,8 +18,10 @@ import { reducedMotion } from './motion.js';
 
 const EASE = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
 const reduced = reducedMotion;
+// An element's box on screen.
 const box = (n) => n?.getBoundingClientRect();
 
+// Record where each keyed mark of a chart is before a redraw.
 export function snapshot(root) {
   if (!root) return null;
   const marks = new Map();
@@ -37,6 +39,7 @@ function baseTranslate(n) {
   return m ? [+m[1], +m[2]] : null;
 }
 
+// Animate each keyed mark from where it was to where it is now.
 export function play(before, root, { duration = 360 } = {}) {
   if (!before || !root || reduced() || !before.marks.size) return;
   if (Math.abs(before.width - root.clientWidth) > 1) return; // a resize, not a data change

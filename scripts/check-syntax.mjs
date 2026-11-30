@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dirs = ['dashboard/js', 'shared/js', 'story/js', 'tests', 'scripts'];
 const files = [];
+// Collect every JavaScript file under a directory.
 const walk = (d) => {
   for (const f of readdirSync(d)) {
     const p = path.join(d, f);

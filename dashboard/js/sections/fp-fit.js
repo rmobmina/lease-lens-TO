@@ -50,6 +50,7 @@ export function fitRows({ box, rows, pager, first = 0, label = 'rows', onPage, e
   return s;
 }
 
+// The pager under a list: the range shown and previous and next buttons.
 function pagerHtml([s, e], n, i, count, label) {
   return `<p class="fp-range" aria-live="polite"><b>${s + 1}${e - s > 1 ? `–${e}` : ''}</b> of ${n} ${label}</p>
     <button type="button" class="btn btn-sm" data-page="prev" ${i === 0 ? 'disabled' : ''} aria-label="Previous ${label}"><span aria-hidden="true">←</span> Previous</button>

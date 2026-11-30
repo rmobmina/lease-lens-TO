@@ -19,6 +19,7 @@ const ASK = [
   [/GARBAGE|RECEPTACLE|CHUTE/, () => 'How often are the garbage areas emptied and cleaned, and has that changed since the inspection?'],
   [/CLEANLINESS/, () => 'How often are the common areas cleaned?'],
 ];
+// The question to ask about an item with no specific one.
 const fallback = (label) => `${label}: what has been repaired or changed since the inspection?`;
 
 export const GENERAL = [

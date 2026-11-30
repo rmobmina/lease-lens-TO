@@ -4,6 +4,7 @@
 
 let note = null, target = null, raf = 0;
 
+// Point a short note at an element, waiting for it to appear.
 export function annotate(selector, text, { tries = 40 } = {}) {
   clearAnnotation();
   const find = (left) => {
@@ -21,6 +22,7 @@ export function annotate(selector, text, { tries = 40 } = {}) {
   find(tries);
 }
 
+// Keep the note beside its element as the page moves.
 function place() {
   if (!note || !target) return;
   if (!target.isConnected) { clearAnnotation(); return; }
@@ -37,6 +39,7 @@ function place() {
   note.style.top = `${Math.round(top)}px`;
 }
 
+// Remove the note and its highlight.
 export function clearAnnotation() {
   cancelAnimationFrame(raf);
   target?.classList.remove('story-target');

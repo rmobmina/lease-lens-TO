@@ -9,18 +9,21 @@ import struct
 R_EARTH = 6378137.0
 
 
+# Longitude and latitude to Web Mercator metres.
 def lonlat_to_merc(lon, lat):
     x = math.radians(lon) * R_EARTH
     y = math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * R_EARTH
     return x, y
 
 
+# Web Mercator metres to longitude and latitude.
 def merc_to_lonlat(x, y):
     lon = math.degrees(x / R_EARTH)
     lat = math.degrees(2 * math.atan(math.exp(y / R_EARTH)) - math.pi / 2)
     return lon, lat
 
 
+# Read every record of a dBASE (.dbf) attribute table.
 def read_dbf(path):
     with open(path, 'rb') as f:
         head = f.read(32)
@@ -47,6 +50,7 @@ def read_dbf(path):
             yield out
 
 
+# Read a shapefile index (.shx): each record's offset and length.
 def read_shx(path):
     with open(path, 'rb') as f:
         data = f.read()
@@ -54,6 +58,7 @@ def read_shx(path):
     return [struct.unpack('>ii', data[100 + i * 8:108 + i * 8]) for i in range(n)]  # (offset words, length words)
 
 
+# A shapefile record's bounding box, read without its points.
 def record_bbox(shp, offset_words):
     shp.seek(offset_words * 2 + 8)
     head = shp.read(36)
@@ -107,6 +112,7 @@ def group_rings(rings):
     return polys
 
 
+# True when a point lies inside a ring (ray casting).
 def point_in_ring(p, r):
     x, y = p
     inside = False
@@ -120,11 +126,13 @@ def point_in_ring(p, r):
     return inside
 
 
+# True when a point lies inside a polygon's outer ring and outside its holes.
 def point_in_poly(p, poly):
     outer, holes = poly
     return point_in_ring(p, outer) and not any(point_in_ring(p, h) for h in holes)
 
 
+# The distance from a point to a line segment.
 def seg_dist(p, a, b):
     px, py = p
     ax, ay = a
@@ -135,6 +143,7 @@ def seg_dist(p, a, b):
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
+# The distance from a point to a ring's nearest edge.
 def ring_dist(p, r):
     return min(seg_dist(p, r[i], r[(i + 1) % len(r)]) for i in range(len(r)))
 
@@ -145,6 +154,7 @@ def simplify(r, tol):
         return r
     pts = r[:-1] if r[0] == r[-1] else r[:]
 
+    # Douglas-Peucker simplification of one run of points.
     def dp(seq):
         if len(seq) < 3:
             return seq

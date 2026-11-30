@@ -26,6 +26,7 @@ export const ease = {
 
 export const DUR = { micro: 160, panel: 260, split: 340 };
 
+// Run one cancellable animation under a key, replacing any running under the same key.
 export function animate(key, { duration = DUR.panel, easing = ease.out, step, done } = {}) {
   cancel(key);
   if (reducedMotion() || duration <= 0) { step?.(1, 1); done?.(true); return; }
@@ -41,6 +42,7 @@ export function animate(key, { duration = DUR.panel, easing = ease.out, step, do
   running.set(key, a);
 }
 
+// Stop the animation running under a key.
 export function cancel(key) {
   const a = running.get(key);
   if (!a) return;
@@ -49,8 +51,10 @@ export function cancel(key) {
   a.done?.(false);
 }
 
+// True while an animation runs under a key.
 export const isRunning = (key) => running.has(key);
 
+// How long a map flight should take for a distance in pixels.
 export function cameraDuration(px) {
   if (reducedMotion()) return 0;
   return Math.min(0.7, Math.max(0.35, 0.35 + px / 2400));

@@ -168,9 +168,11 @@ for (const [key, t] of Object.entries(ITEM_TARGETS)) for (const col of [...t.cur
 for (const z of XRAY_ZONES) if (z.key === 'records') for (const col of [...z.items.cur, ...z.items.pre]) TARGET_OF.set(col, 'tile');
 // the target an item's callout points at ('tile' for a record item), or null for an unknown column
 export const targetOf = (col) => TARGET_OF.get(col) ?? null;
+// True when an item's target is an area (corridor, yard or amenity) rather than an object.
 export const isAreaTarget = (key) => ITEM_TARGETS[key]?.kind === 'area';
 // the category an item is listed under (an object can stand in another category's room)
 const ZONE_OF = new Map(XRAY_ZONES.flatMap((z) => [...z.items.cur, ...z.items.pre].map((c) => [c, z.key])));
+// The category an item is listed under.
 export const zoneOfItem = (col) => ZONE_OF.get(col) ?? null;
 
 // The gated targets (amenities) this building has on record: an item of the target was given a rating in
@@ -222,6 +224,7 @@ export const STATUS = {
   high: { key: 'high', label: 'Concentrated poor ratings', long: `${CONCENTRATED.minPoor}+ items and at least ${CONCENTRATED.minShare * 100}% of applicable items rated poorly` },
 };
 
+// A category's status from its applicable and poor-rated items.
 export function zoneStatus(applicable, poor) {
   if (!applicable) return 'none';
   if (!poor) return 'ok';
@@ -304,6 +307,7 @@ export function timelineSegments(points) {
   return out;
 }
 
+// The trend of a building's scores in one system: none, one, or a direction and size of change.
 export function trendSummary(points, era) {
   const p = points.filter((d) => d.era === era);
   if (!p.length) return { kind: 'empty', n: 0 };
@@ -335,6 +339,7 @@ export function profileDistance(pa, pb) {
 // 4. Ordered by how different their zone profile is (most different first), then RSN, so the
 //    order is the same for every reader.
 export const MATCH_TOLERANCES = [0, 1, 2];
+// Buildings with the same score whose categories differ most, trying looser tolerances in turn.
 export function findMatches(rec, pool, cats, tolerances = MATCH_TOLERANCES) {
   const base = zoneProfile(rec, cats);
   for (const tol of tolerances) {

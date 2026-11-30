@@ -7,6 +7,7 @@ export const { fmt, hash } = LLC;
 // the panel (over the map), level with the mark, so it never covers the chart it explains. Elsewhere it follows
 // the pointer, flipping near an edge and staying inside the window (shared/js/charts.js).
 const baseTip = LLC.tip;
+// Keep the tooltip clear of the open analysis layer on wide screens.
 function besidePanel(ev) {
   const el = baseTip.el;
   if (!el || el.hidden || window.innerWidth <= 760) return;
@@ -25,10 +26,15 @@ export const tip = {
   move(ev) { baseTip.move(ev); besidePanel(ev); },
   hide() { baseTip.hide(); },
 };
+// A share as a percentage, or a dash when it is missing.
 export const pct = (v, digits = 0) => (v == null || !isFinite(v) ? '–' : `${(v * 100).toFixed(digits)}%`);
+// A number with an explicit sign, using a true minus.
 export const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0');
+// Escape text for use in HTML.
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Capitalise the first letter of each word.
 export const titleCase = (s) => String(s ?? '').toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+// An ISO date as a short Canadian date, or a dash.
 export const formatDate = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }) : '–');
 
 // Tooltip that works for mouse and keyboard: on focus it anchors to the element's box.
@@ -40,6 +46,7 @@ export function bindTooltip(selection, html) {
     .on('focus.tt', function (ev, d) { tip.show(html(d), anchorEvent(this)); })
     .on('blur.tt', () => tip.hide());
 }
+// A synthetic pointer position beside an element, for keyboard-opened tooltips.
 export function anchorEvent(node) {
   const b = node.getBoundingClientRect();
   return { clientX: b.left + Math.min(b.width, 240), clientY: b.top + b.height / 2 };
@@ -72,7 +79,9 @@ export function svgIn(container, height, label) {
 // with no height of its own (a page that scrolls) gets `fallback`.
 export const chartHeight = (box, { max = 600, fallback = 300 } = {}) => (box.clientHeight > 40 ? Math.min(max, box.clientHeight) : fallback);
 
+// A legend key: a colour swatch and a label.
 export const legendKey = (color, label, kind = '') => `<span class="key"><span class="swatch ${kind}" style="background:${color}"></span>${label}</span>`;
+// The current value of a CSS custom property.
 export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 // The one finding of an analysis layer (level 1): the number and what it measures, nothing more.
@@ -94,6 +103,7 @@ export function setFinding(id, f) {
   lead.hidden = !f?.text;
 }
 
+// Replace a container's content with an empty-state message.
 export function empty(container, msg) {
   container.innerHTML = `<p class="empty">${msg}</p>`;
 }

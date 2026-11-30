@@ -103,7 +103,11 @@ test('Compare buildings: a suggested Building B has exactly the same score in th
 
 test('Compare buildings: one view, three ways in (#/compare, #/compare/<A>, #/compare/<A>/<B>)', async () => {
   const main = await readFile(new URL('../dashboard/js/main.js', import.meta.url), 'utf8');
-  assert.match(main, /const \[route = '', arg, arg2\] = path\.split\('\/'\)/, 'the route carries up to two buildings');
+  const { parseHash, compareHash } = await import('../dashboard/js/app/routes.js');
+  assert.deepEqual(parseHash('#/compare/4153523/4152760'), { route: 'compare', arg: '4153523', arg2: '4152760', query: '' }, 'the route carries up to two buildings');
+  assert.equal(compareHash('4153523', '4152760'), '#/compare/4153523/4152760');
+  assert.equal(compareHash('4153523'), '#/compare/4153523');
+  assert.equal(compareHash(), '#/compare');
   assert.match(main, /goDeep\(compareHash\(p\.a, p\.b\)\)/, 'the map’s Compare mode opens the shared view with exactly its pair');
   const xray = await readFile(new URL('../dashboard/js/sections/xray.js', import.meta.url), 'utf8');
   assert.match(xray, /ctx\.openCompare\(lastCtx\.xs\.rsn\)/, 'the inspection opens the shared view with its building as A');

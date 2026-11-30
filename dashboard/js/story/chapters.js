@@ -22,7 +22,9 @@
 import { esc, titleCase, pct, fmt } from '../ui.js';
 import { zoneByKey } from '../xray-model.js';
 
+// A record's address, title-cased and escaped.
 const addr = (r) => esc(titleCase(r.address));
+// A ratio in words: twice, three times and so on.
 const times = (a, b) => {
   const k = a / b;
   return k >= 3 ? `${Math.floor(k)} times` : k >= 2 ? 'more than twice' : k >= 1.5 ? 'about one and a half times' : 'above';
@@ -146,4 +148,5 @@ export const CHAPTERS = [
 
 // Older step addresses still land somewhere sensible.
 const ALIAS = { aha: 'compare', problems: 'building' };   // the aha frame; the citywide problems chart is now step 4's detail
+// A chapter's position from its id or an old alias.
 export const chapterIndex = (id) => Math.max(0, CHAPTERS.findIndex((c) => c.id === (ALIAS[id] ?? id)));

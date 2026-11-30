@@ -13,8 +13,10 @@ import { pointInPoly } from './footprint.js';
 // fan: how far the sight lines turn (≈ 40°, a little beyond the Focus camera's turns away from face-on)
 export const BOARD = { half: 2.7, clearance: 2.6, sight: 28, fan: 0.7 };
 
+// Eight probe offsets around a point at a distance.
 const ring8 = (b) => [[b, 0], [-b, 0], [0, b], [0, -b], [b * 0.7, b * 0.7], [-b * 0.7, b * 0.7], [b * 0.7, -b * 0.7], [-b * 0.7, -b * 0.7]];
 
+// The distance from a point to a line segment.
 export function segDist(px, py, x0, y0, x1, y1) {
   const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / l2)) : 0;

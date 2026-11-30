@@ -25,6 +25,7 @@ import * as S from './selectors.js';
 
 const KEEP = ['period', 'ward', 'selected', 'mapShow', 'lens', 'placeTab', 'problems', 'changes', 'movers', 'fp', 'xray'];
 
+// Create the guided story: its chapters, panel and the moves it makes in the app.
 export function createStory(app) {
   let D = null;           // computed once per load (always the current scoring system, citywide)
   let saved = null;       // reader's state before the story
@@ -33,6 +34,7 @@ export function createStory(app) {
   const panel = document.getElementById('story-panel');
   const visual = document.getElementById('story-visual');
 
+  // The story's data, computed once per load from the current scoring system.
   function data() {
     if (D) return D;
     const pm = app.M.byPeriod.cur;
@@ -72,11 +74,13 @@ export function createStory(app) {
     app.syncControls();
   }
 
+  // Leave the story for the page the reader came from.
   function exit() {
     const to = saved?.hash && !saved.hash.startsWith('#/story') && saved.hash !== '#/' ? saved.hash : '#/explore';
     app.navigate(to);
   }
 
+  // Go to a chapter by its position.
   function go(i) {
     const c = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, i))];
     app.navigate(`#/story/${c.id}`);
@@ -106,6 +110,7 @@ export function createStory(app) {
     } });
   }
 
+  // Draw a chapter's caption panel and its step buttons.
   function renderPanel(c, d) {
     const n = CHAPTERS.length;
     const fromH = panel.offsetHeight;
@@ -173,6 +178,7 @@ export function createStory(app) {
   // own step; this only sizes the stage's safe area (--cap-h), so the visual never reflows between steps.
   let reserveKey = '', reserveH = 0, reserveActH = 0;
 
+  // Reserve enough height for the caption so the panel doesn't jump between chapters.
   function reserveCopy(d) {
     const copy = panel.querySelector('.sc-copy');
     const de = document.documentElement;
@@ -213,6 +219,7 @@ export function createStory(app) {
   // A detail is either one analysis layer (detail.lens) or a closer view of the chapter's own visual
   // (detail.toggle: a body class, e.g. the comparison's full item grids).
   const detailOpen = (c) => (c.detail.toggle ? document.body.classList.contains(c.detail.toggle) : app.state.lens === c.detail.lens);
+  // Open or close a chapter's closer view.
   function toggleDetail(c) {
     // a closer view of the chapter's own visual: redraw it now that it has room (charts measure their box)
     if (c.detail.toggle) { document.body.classList.toggle(c.detail.toggle); app.render(); }

@@ -12,13 +12,16 @@
 // - Eligible           = RSN has >= 2 evaluations with a score and a date.
 // - Direction          = sign of (latest − first). "Same" means exactly equal.
 
+// The temporal chapter's data: each re-inspected building's first and latest score, and summaries.
 const TEMPORAL = (() => {
   const ERA_KEY = 'cur';
   const LOW_START = 65;   // "initially scored below 65" subgroup
   const HIGH_START = 95;  // "initially scored 95 or higher" subgroup
 
+  // Which way a score moved.
   function direction(delta) { return delta > 0 ? 'higher' : delta < 0 ? 'lower' : 'same'; }
 
+  // First-to-latest score changes for each building, with an audit of what was left out.
   function build(records) {
     const audit = { rowsInPeriod: 0, missingScore: [], missingDate: [], duplicateDates: [], createdInError: [], buildingsInPeriod: 0, singleEvaluation: 0, threeOrMore: [] };
     const inPeriod = records.filter((r) => r.era === ERA_KEY);
@@ -60,8 +63,10 @@ const TEMPORAL = (() => {
     return { changes, singles, audit, summary: summarize(changes) };
   }
 
+  // How many rows pass a test, and their share.
   function share(rows, pred) { const n = rows.filter(pred).length; return { n, pct: rows.length ? (n / rows.length) * 100 : 0 }; }
 
+  // The share of a group that went up, down or stayed the same.
   function summarizeGroup(rows) {
     return {
       n: rows.length,
@@ -73,6 +78,7 @@ const TEMPORAL = (() => {
     };
   }
 
+  // Summaries for all buildings, by starting band and for the low and high starting groups.
   function summarize(changes) {
     const bands = [[0, 65, 'Below 65'], [65, 75, '65–74'], [75, 85, '75–84'], [85, 95, '85–94'], [95, 101, '95–100']];
     return {

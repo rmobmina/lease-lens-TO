@@ -459,6 +459,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   }
   // pieces in a spot's frame: [u along, height centre, v out, su, sy, sv] -> site boxes
   const inFrame = (sp, list) => list.map(([u, y, v, su, sy, sv]) => [sp.x + Math.cos(sp.ang) * u - Math.sin(sp.ang) * v, y, sp.y + Math.sin(sp.ang) * u + Math.cos(sp.ang) * v, sp.ang, su, sy, sv]);
+  // One instanced mesh for a rated feature, tagged with its category and spot.
   function feature(spot, zone, list, name) {
     const m = instanced(list, mat(name, `${zone}:${spot}`));
     m.castShadow = m.receiveShadow = true;
@@ -638,6 +639,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
 
   // ---- helpers bound to this build ------------------------------------------------------------------
   function structure(o) { o.raycast = () => {}; o.userData.structure = true; }
+  // One instanced mesh drawing every box in a list.
   function instanced(list, material, geometry = unit) {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geometry, material, list.length);
@@ -653,6 +655,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     m.raycast = () => {};
     return m;
   }
+  // Add an instanced mesh to a group, set to cast and receive shadows.
   function addInstanced(parent, list, material, { zone = null, structure: st = false, geometry } = {}) {
     if (!list.length) return null;
     const m = instanced(list, material, geometry);
@@ -720,12 +723,15 @@ function segCross(p0, p1, q0, q1) {
   const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
   return o(p0, p1, q0) !== o(p0, p1, q1) && o(q0, q1, p0) !== o(q0, q1, p1);
 }
+// A box target from one instance's placement.
 function boxTarget(THREE, item) { return cornersTarget(THREE, compose(THREE, item)); }
+// A placement [x, y, z, angle, sx, sy, sz] as a Three.js matrix.
 function compose(THREE, [x, y, z, a, sx, sy, sz]) {
   // `a` is an angle in the data frame (from east, counter-clockwise seen from above); Three's Z points south
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, -z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(sx, sy, sz));
 }
 
+// Extrude a footprint's rings (outer ring and holes) to a depth.
 function extrude(THREE, rings, depth) {
   const toPts = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push(new THREE.Vector2(r[i], r[i + 1])); return p; };
   const shape = new THREE.Shape(toPts(rings[0]));
@@ -735,6 +741,7 @@ function extrude(THREE, rings, depth) {
   return g;
 }
 
+// The bounding box and top height of a set of masses.
 function boundsOf(masses) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, top = 0;
   for (const m of masses) {
@@ -745,6 +752,7 @@ function boundsOf(masses) {
   return { min: { x: x0, y: 0, z: -y1 }, max: { x: x1, y: top + 1, z: -y0 }, top };
 }
 
+// The first point outside every body along a direction, plus a margin.
 function outsideAlong(bodies, cx, cy, dx, dy, margin) {
   for (let d = 1; d < 300; d += 0.5) {
     const x = cx + dx * d, y = cy + dy * d;
@@ -753,6 +761,7 @@ function outsideAlong(bodies, cx, cy, dx, dy, margin) {
   return [cx + dx * 30, cy + dy * 30];
 }
 
+// The distance from a point to a line segment.
 function segDist(px, py, x0, y0, x1, y1) {
   const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / l2)) : 0;

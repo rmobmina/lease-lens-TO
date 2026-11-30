@@ -11,6 +11,7 @@ import { iconSvg, recordIcon } from './record-icons.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+// Create the overlay copy of the inspection board inside the viewer.
 export function createBoardView(container, { onPick, onHover } = {}) {
   const layer = document.createElement('div');
   layer.className = 'xr-board-layer';
@@ -106,7 +107,9 @@ export function createBoardView(container, { onPick, onHover } = {}) {
   return { build, show, tileCentre, rect, get shown() { return !card.hidden; }, dispose() { layer.remove(); tiles.clear(); } };
 }
 
+// Escape text for HTML content.
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+// Escape text for an HTML attribute.
 function escAttr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 // labels arrive HTML-escaped from the section (esc(itemLabel)); undo that before re-escaping
 function unesc(s) { return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'); }

@@ -13,6 +13,7 @@ import { sameScorePairs } from '../fingerprint-model.js';
 
 export const WARD_MIN_BUILDINGS = 50; // wards with fewer evaluated buildings are too small to single out
 
+// The citywide score distribution, its median and its low-score thresholds.
 export function scoreDistribution(pm) {
   const scores = pm.latest.map((r) => r.score).sort(d3.ascending);
   const bins = d3.rollups(scores, (v) => v.length, (s) => s).map(([score, n]) => ({ score, n })).sort((a, b) => a.score - b.score);
@@ -26,6 +27,7 @@ export function scoreDistribution(pm) {
   };
 }
 
+// The wards with the highest and lowest shares of low scores, against the city's share.
 export function wardContrast(pm) {
   const all = wardLowShares(pm.latest, pm);
   const city = pm.latest.filter((r) => r.score <= pm.t10).length / pm.latest.length;
@@ -46,6 +48,7 @@ export function categoryShares(pm) {
   return { zones: [...out].sort((a, b) => b.share - a.share), topItem: items[0] };
 }
 
+// Two buildings with the median score whose inspections differ most.
 export function examplePair(pm) {
   const { median } = scoreDistribution(pm);
   const pair = sameScorePairs(pm.latest, median, pm.cats)[0];
@@ -67,6 +70,7 @@ export function historyIn(M, rsn, era) {
   return { all: pts, inEra, otherSystem: pts.length - inEra.length, last: inEra.at(-1) ?? null };
 }
 
+// How re-inspected buildings' scores changed.
 export function reinspections(pm) {
   return changeSummary(pm.pairs);
 }

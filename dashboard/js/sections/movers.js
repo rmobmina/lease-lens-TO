@@ -23,6 +23,7 @@ function fitText(node, max) {
   node.textContent = `${full.slice(0, lo).trimEnd()}…`;
 }
 
+// The biggest score changes chart.
 export function renderMovers(ctx, state) {
   const { pairs, pm, ward, selected } = ctx;
   const box = document.getElementById('movers-chart');
@@ -126,6 +127,7 @@ function barPath(x0, x1, y, h) {
   return `M${x0},${y}h${dir * (w - r)}a${r},${r} 0 0 ${dir > 0 ? 1 : 0} ${dir * r},${r}v${h - 2 * r}a${r},${r} 0 0 ${dir > 0 ? 1 : 0} ${-dir * r},${r}h${-dir * (w - r)}z`;
 }
 
+// The tooltip for one building's change.
 function moverTip(p) {
   return `<div class="tt-title">${esc(titleCase(p.b.address))}</div><div class="tt-sub">Ward ${p.b.ward} · ${esc(p.b.wardName)}</div>
     <dl><dt>Earlier</dt><dd><b>${p.a.score}</b> on ${formatDate(p.a.date)}</dd>

@@ -31,6 +31,7 @@ const SPEC = {
 };
 const LINES = { outline: 0.75, contextEdge: 0.35, contextEdgeFaded: 0.06, cutLine: 0.85, slotEdge: 0, leader: 0.6 };
 
+// Create the X-Ray's shared materials and textures.
 export function createMaterials(THREE) {
   const mats = new Map();
   const hatchFine = hatch(THREE, 0.5), hatchCoarse = hatch(THREE, 0.08);
@@ -38,6 +39,7 @@ export function createMaterials(THREE) {
   const tileTex = new Map();
   let spotCls = {};            // object -> rating class of its (lowest-rated) item, e.g. { elevator: 'p3' }   // rating class -> canvas texture with the rating number, redrawn per palette
 
+  // A named material (one per variant), created the first time it is asked for.
   function mat(name, variant = '') {
     const key = `${name}|${variant}`;
     let m = mats.get(key);
@@ -109,7 +111,9 @@ export function createMaterials(THREE) {
     }
   }
   const tint = new THREE.Color();
+  // Set a material's texture and flag it for update when it changed.
   function setMap(m, map) { if (m.map !== map) { m.map = map; m.needsUpdate = true; } }
+  // A record tile's canvas texture: its icon and rating on the rating colour.
   function recordTile(variant, col, num, bg, ink) {
     const key = `${variant}|${bg}|${ink}`;
     const old = tileTex.get(variant);
@@ -179,6 +183,7 @@ const FLOOR_TINT = { ok: 0.62, some: 0.42, high: 0.5, none: 0.42 };
 export const SPOT_TINT = 0.82;
 const TINTED = new Set(['p0', 'p1', 'p2', 'p3', 'none']);
 
+// A diagonal hatch texture for unevaluated parts.
 function hatch(THREE, repeat) {
   const c = document.createElement('canvas');
   c.width = c.height = 64;

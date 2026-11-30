@@ -24,6 +24,7 @@ export const SLAB = 0.3;
 export const SCENES = ['grounds', 'systems', 'shared'];
 const MAX_REACH = 6;       // a corner whose façade is further than this from the frame is not a street corner
 
+// Clamp a number between two bounds.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Size of the notch for a wing frame F and a storey count.
@@ -67,6 +68,7 @@ export function slotsFor(levels, W) {
 // are clipped to the footprint anyway (rooms.js), but a poorly fitting corner would show mostly empty
 // floor. On narrow or irregular plans the frame is shrunk toward the building's bulk until a corner fits.
 export const MIN_FIT = 0.8;
+// The best cutaway notch for a building, shrinking it until it fits.
 export function cutawayPlan({ F, bodies, storeys, fh, base = 0, prefer = { su: 1, sv: 1 } }) {
   let best = null;
   for (const s of [1, 0.85, 0.7, 0.55, 0.4]) {
@@ -80,6 +82,7 @@ export function cutawayPlan({ F, bodies, storeys, fh, base = 0, prefer = { su: 1
   return best.plan;
 }
 
+// One notch plan at a given size, or null when it doesn't fit.
 function planFor({ F, bodies, storeys, fh, base, prefer, shrink }) {
   const size = notchSize(F, storeys);
   const W = size.W * shrink, D = size.D * Math.min(1, shrink + 0.15), levels = size.levels;
@@ -122,6 +125,7 @@ function planFor({ F, bodies, storeys, fh, base, prefer, shrink }) {
 
 // World (data-frame) position of a corner-local point.
 export function toWorld(c, a, b) { return [c.K[0] + c.aHat[0] * a + c.bHat[0] * b, c.K[1] + c.aHat[1] * a + c.bHat[1] * b]; }
+// A plan point in the corner's local frame.
 export function toLocal(c, x, y) {
   const dx = x - c.K[0], dy = y - c.K[1];
   return [dx * c.aHat[0] + dy * c.aHat[1], dx * c.bHat[0] + dy * c.bHat[1]];
@@ -175,6 +179,7 @@ export function removedShare(plan, c, bodies) {
   const notch = (plan.W + c.ma) * (plan.D + c.mb) * (plan.yt - plan.yb);
   return vol ? notch / vol : 0;
 }
+// The signed area of a flat ring.
 function ringArea(r) {
   let a = 0;
   for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; }

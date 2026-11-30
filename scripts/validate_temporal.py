@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 PATH = 'data/apartment_building_evaluations_2023_current.csv'
 rows = list(csv.DictReader(open(PATH, encoding='utf-8-sig')))
 
+# Parse a number, returning None for blanks.
 def num(v):
     v = (v or '').strip()
     try: return float(v)

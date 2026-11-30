@@ -18,10 +18,12 @@ const STEPS = [
   { key: 'low', cur: '1', pre: '2', color: '--fp-1' },
   { key: 'lowest', cur: '0', pre: '1', color: '--fp-0' },
 ];
+// How many of a building's rated items fall on each step of the scale.
 export function ratingMix(p) {
   return stepCounts(p.groups.flatMap((g) => g.items), p.scale);
 }
 
+// The at-a-glance row: both scores and both rating mixes.
 export function renderGlance(root, pa, pb, { scores, era }) {
   if (!root) return;
   if (!pa || !pb) { root.hidden = true; return; }
@@ -30,6 +32,7 @@ export function renderGlance(root, pa, pb, { scores, era }) {
   drawMix(root.querySelector('#fp-g-mix'), pa, pb);
 }
 
+// The two buildings' scores on the citywide distribution.
 function drawScores(box, pa, pb, scores, era) {
   if (!box) return;
   box.innerHTML = '';
@@ -163,6 +166,7 @@ export function renderChange(box, note, pa, pb, M) {
   svg.attr('aria-label', rows.map((d) => `${titleCase(d.p.rec.address)}: ${d.c.prev ? `${d.c.prev.score} to ${d.c.latest.score}, ${d.c.delta > 0 ? 'up' : d.c.delta < 0 ? 'down' : 'no change'} ${Math.abs(d.c.delta)} points` : `one evaluation, ${d.c.latest.score}`}.`).join(' '));
 }
 
+// Each building's ratings as one stacked bar by step of the scale.
 function drawMix(box, pa, pb) {
   if (!box) return;
   const rows = [['a', pa], ['b', pb]].map(([s, p]) => {

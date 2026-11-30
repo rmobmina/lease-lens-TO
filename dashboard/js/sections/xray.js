@@ -12,9 +12,12 @@ import { renderTimeline } from './xray-timeline.js';
 import { reducedMotion } from '../motion.js';
 import { saveButton, syncSaveButtons } from '../components/building-table.js';
 import { openQuestions } from './questions.js';
+import { loadMassing } from '../xray/massing-data.js';
+import { drawDiagram } from '../xray/diagram.js';
+
+export { loadMassing };
 
 const $ = (id) => document.getElementById(id);
-const SHARDS = 64;                // must match scripts/build_massing.py
 const LIST_ORDER = ZONE_ORDER;
 const MODES = ['exterior', 'cutaway', 'focus'];
 // Focus with nothing chosen opens the category that needs the most attention (ties: list order)
@@ -24,23 +27,15 @@ let scene3d = null;               // { api, loading, failed }
 let wired = false;
 let lastCtx = null;
 const cityRates = new Map();      // era -> Map(col -> citywide share rated poorly)
-const shardCache = new Map();     // shard number -> Promise<{rsn: entry}>
 const massing = new Map();        // rsn -> entry (or a fallback entry when loading failed)
 
-// Shared with the map, which draws the same footprint for the selected building.
-export function loadMassing(rsn) {
-  const k = Number(rsn) % SHARDS;
-  if (!shardCache.has(k)) {
-    shardCache.set(k, fetch(`data/massing/${k}.json`).then((r) => { if (!r.ok) throw new Error(`massing shard ${k}: ${r.status}`); return r.json(); })
-      .catch((e) => { shardCache.delete(k); throw e; }));
-  }
-  return shardCache.get(k).then((d) => d[rsn] ?? null);
-}
 
 // The page is animating into the X-Ray for the next `ms`: hold the heavy 3D work until then.
 let stageHoldUntil = 0;
+// The page is animating into the X-Ray for the next `ms`: hold the heavy 3D work until then.
 export function holdStage(ms) { stageHoldUntil = performance.now() + ms; }
 
+// Destroy the 3D scene and remove its canvas and labels.
 export function disposeXray() {
   if (scene3d?.api) scene3d.api.dispose();
   scene3d = null;
@@ -55,6 +50,7 @@ export function parkXray() {
   if (scene3d?.api) scene3d.api.reset();
 }
 
+// Draw the X-Ray for the chosen building and inspection: header, categories, panel, history and 3D stage.
 export function renderXray(ctx, M, xs) {
   lastCtx = { ctx, M, xs };
   wire();
@@ -116,6 +112,7 @@ export function renderXray(ctx, M, xs) {
 const TABS = ['model', 'history'];
 const PANE = { model: 'xr-pane-model', history: 'xr-history' };
 let shownTab = null, paneAnim = null;
+// Show one of the side panel's tabs (model or history) and hide the other.
 function showTab(tab) {
   for (const t of TABS) {
     const b = document.querySelector(`[data-xr-tab="${t}"]`);
@@ -130,6 +127,7 @@ function showTab(tab) {
   }
   shownTab = tab;
 }
+// Switch the side panel's tab and redraw.
 function setTab(tab, { focus = false } = {}) {
   if (!lastCtx) return;
   lastCtx.xs.tab = tab;
@@ -137,6 +135,7 @@ function setTab(tab, { focus = false } = {}) {
   if (focus) document.querySelector(`[data-xr-tab="${tab}"]`)?.focus();
 }
 
+// Redraw the X-Ray with the last context it was given.
 function rerender() { if (lastCtx) renderXray(lastCtx.ctx, lastCtx.M, lastCtx.xs); }
 // The latest score, past the usual re-inspection interval (model.js inspectionAge). An earlier inspection the reader
 // opened on purpose is old by definition, so it is never tagged.
@@ -148,6 +147,7 @@ const isLatestStale = (rec, latest) => !!lastCtx?.M && (!latest || rec.time === 
 // one listener, attached the first time.
 let saveSynced = false;
 let shownRec = null;   // the inspection on screen: the landlord questions are about this one
+// The save star beside the address.
 function renderSave(rec) {
   const host = $('xr-save');
   if (!host) return;
@@ -162,6 +162,7 @@ function renderSave(rec) {
   }
 }
 
+// The header: address, key facts, the score and when it was given.
 function renderHead(rec, pm, isDefault, latestInPeriod, all) {
   $('xr-title').textContent = titleCase(rec.address);
   renderSave(rec);
@@ -189,6 +190,7 @@ function renderHead(rec, pm, isDefault, latestInPeriod, all) {
 // The list is the keyboard and screen-reader way to choose a category. The chosen row opens in place to show
 // what inspectors found; its item-by-item ratings are one step further, on demand.
 const countWords = (z) => (z.status === 'none' ? (z.items.length ? 'Not evaluated (all N/A)' : 'Not in this scoring system') : `${z.poor} of ${z.applicable} rated poorly`);
+// A category's poor-rating count, worded for a status line.
 const statusWords = (z) => (z.status === 'none' ? (z.items.length ? 'all items N/A' : 'no items in this scoring system') : z.poor ? `${z.poor} of ${z.applicable} rated poorly` : `None of ${z.applicable} rated poorly`);
 
 // One short finding for a category: what was rated poorly, by name. Never repeats the share.
@@ -201,6 +203,7 @@ function zoneFinding(z, era) {
   return `${esc(STATUS[z.status].label)}. Rated poorly: ${poor.slice(0, 2).join(', ')}${more}.`;
 }
 
+// The headline for the whole inspection: how many items were rated poorly and where.
 function overallFinding(profile) {
   const worst = [...profile.zones].filter((d) => d.poor).sort((a, b) => b.poor - a.poor || (b.share ?? 0) - (a.share ?? 0))[0];
   return {
@@ -209,6 +212,7 @@ function overallFinding(profile) {
   };
 }
 
+// The category list, one button per category with its status.
 function renderZoneList(profile, xs) {
   const box = $('xr-zones');
   const byKey = new Map(profile.zones.map((z) => [z.key, z]));
@@ -347,6 +351,7 @@ function renderFinding(profile, xs) {
   $('xr-finding').innerHTML = text;
 }
 
+// The category Focus opens when nothing is chosen: the one that needs the most attention.
 function defaultFocus(profile) {
   return [...profile.zones].sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (b.share ?? 0) - (a.share ?? 0) || LIST_ORDER.indexOf(a.key) - LIST_ORDER.indexOf(b.key))[0]?.key ?? 'shared';
 }
@@ -360,6 +365,7 @@ function ratesFor(M, era) {
   return cityRates.get(era);
 }
 
+// One pip per point on the rating scale, filled up to the rating.
 function pips(rating, S) {
   // one pip per point on the scale: "1 of 3" fills one of three, a 0 fills none
   let out = '';
@@ -367,6 +373,7 @@ function pips(rating, S) {
   return `<span class="pips r-${ratingClass(rating, S)}" aria-hidden="true">${out}</span>`;
 }
 
+// The detail panel: a category's items, or one item with its rating and the citywide rate.
 function renderPanel(profile, xs, M, prevSame) {
   const box = $('xr-panel');
   const S = profile.scale, rec = profile.rec;
@@ -435,6 +442,7 @@ const PLACE = {
 
 // ---- legend: one compact key for the model's colours --------------------------------------------------
 const LEGEND = { ok: 'None', some: 'Some', high: 'Concentrated', none: 'Not evaluated' };
+// The key for the model's colours.
 function renderLegend(xs, era) {
   // objects in the model (and the records tiles) take their item's rating colour: a key for the scale shown
   const shown = xs && (xs.mode !== 'exterior' || xs.zone === 'exterior' || xs.zone === 'records');
@@ -461,6 +469,7 @@ export const PROVENANCE = {
   unavailable: { label: 'Building geometry unavailable', short: 'No geometry' },
 };
 
+// Where the building's shape came from and how well it matches.
 function renderProvenance(entry, rec) {
   const box = $('xr-prov');
   if (!entry) { box.innerHTML = '<span class="muted">Loading building geometry…</span>'; return; }
@@ -505,6 +514,7 @@ function readPalette() {
   };
 }
 
+// The label text for each category in the 3D view.
 function zoneLabels(profile) {
   const out = {};
   for (const z of profile.zones) {
@@ -519,12 +529,14 @@ function zoneLabels(profile) {
   return out;
 }
 
+// The record items in the order the list shows them, as board tiles.
 function recordItems(profile) {
   const z = profile.zones.find((d) => d.key === 'records');
   // the same order as the list beside it (lowest rating first, then by name), so the sheet reads like the list
   const order = [...z.items].sort((a, b) => (a.rating ?? 99) - (b.rating ?? 99) || itemLabel(a.col).localeCompare(itemLabel(b.col)));
   return order.map((i) => tileItem(i, profile));
 }
+// One record item as a board tile: its colour class, rating and wording.
 function tileItem(i, profile) {
   return {
     col: i.col, cls: i.status === 'rated' ? ratingClass(i.rating, profile.scale) : 'na', num: i.status === 'rated' ? i.rating : null, label: esc(itemLabel(i.col)),
@@ -546,6 +558,7 @@ function spotColours(profile) {
   return out;
 }
 
+// The 3D scene (loaded on first use) or, without WebGL, the 2D diagram.
 function renderStage(profile, xs, entry, evals = []) {
   const stage = $('xr-stage');
   const statuses = Object.fromEntries(profile.zones.map((z) => [z.key, z.status]));
@@ -564,7 +577,7 @@ function renderStage(profile, xs, entry, evals = []) {
     if (scene3d?.api) disposeXray();
     const why = !can3d ? 'WebGL isn’t available in this browser, so the X-Ray is shown as a flat diagram.'
       : 'The 3D model couldn’t load, so the X-Ray is shown as a flat diagram.';
-    drawDiagram(stage, profile, xs, why);
+    drawDiagram(stage, profile, xs, why, selectZone);
     return;
   }
   stage.querySelector('.xr-diagram')?.remove();
@@ -649,6 +662,7 @@ export function warmXray() {
   const go = () => { webgl(); import('../xray/scene.js').catch(() => {}); };
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
 }
+// True when the browser can draw WebGL (checked once).
 function webgl() {
   if (webglCache == null) {
     try {
@@ -659,55 +673,6 @@ function webgl() {
   return webglCache;
 }
 
-// Flat section drawing: the same zones, for browsers without WebGL (or when the 3D module fails).
-function drawDiagram(stage, profile, xs, why) {
-  let wrap = stage.querySelector('.xr-diagram');
-  if (!wrap) { wrap = document.createElement('div'); wrap.className = 'xr-diagram'; stage.append(wrap); }
-  wrap.innerHTML = `<p class="xr-diagram-note">${why} It is a generic section, not this building's shape.</p><div class="xr-diagram-svg"></div>`;
-  const box = wrap.querySelector('.xr-diagram-svg');
-  const W = 400, H = 330;
-  const z = new Map(profile.zones.map((d) => [d.key, d]));
-  const fill = (k) => `var(--xr-${z.get(k).status})`;
-  const fx = 70, fw = 200, fh = 44, top = 30;
-  const shapes = [
-    { k: 'systems', x: fx + 70, y: top, w: 80, h: 26 },                 // penthouse
-    { k: 'systems', x: fx, y: top + 26, w: fw, h: 14 },                 // roof deck
-    ...[0, 1, 2].map((i) => ({ k: 'shared', x: fx, y: top + 40 + i * fh, w: fw, h: fh })),
-    { k: 'records', x: fx, y: top + 40 + 3 * fh, w: fw, h: fh },
-    { k: 'systems', x: fx + 92, y: top + 40, w: 16, h: 4 * fh },        // elevator core
-    { k: 'grounds', x: 10, y: top + 40 + 4 * fh, w: W - 20, h: 6 },      // grade
-    { k: 'grounds', x: fx, y: top + 46 + 4 * fh, w: fw, h: 40 },         // parking
-  ];
-  const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'xr-diagram-chart')
-    .attr('role', 'img').attr('aria-label', `Diagram of the building's inspection categories. ${profile.zones.map((d) => `${zoneByKey.get(d.key).label}: ${STATUS[d.status].label}`).join('. ')}.`);
-  const defs = svg.append('defs');
-  defs.append('pattern').attr('id', 'xr-hatch').attr('width', 6).attr('height', 6).attr('patternUnits', 'userSpaceOnUse').attr('patternTransform', 'rotate(45)')
-    .append('rect').attr('width', 2).attr('height', 6).attr('fill', 'var(--muted)').attr('opacity', 0.5);
-  const g = svg.append('g');
-  for (const s of shapes) {
-    g.append('rect').attr('class', `xr-d-shape${xs.zone === s.k ? ' is-sel' : ''}`).attr('data-zone', s.k)
-      .attr('x', s.x).attr('y', s.y).attr('width', s.w).attr('height', s.h).attr('fill', fill(s.k));
-    if (z.get(s.k).status === 'none') g.append('rect').attr('x', s.x).attr('y', s.y).attr('width', s.w).attr('height', s.h).attr('fill', 'url(#xr-hatch)').attr('pointer-events', 'none');
-  }
-  // façade: an outline around the floors, thick enough to click
-  const ext = z.get('exterior');
-  g.append('rect').attr('class', `xr-d-shape xr-d-facade${xs.zone === 'exterior' ? ' is-sel' : ''}`).attr('data-zone', 'exterior')
-    .attr('x', fx - 4).attr('y', top + 26).attr('width', fw + 8).attr('height', 14 + 4 * fh).attr('fill', 'none')
-    .style('stroke', xs.zone === 'exterior' ? 'var(--select)' : `var(--xr-${ext.status})`).style('stroke-width', 7)
-    .style('stroke-dasharray', ext.status === 'none' ? '6 4' : null);
-  const label = (k, y, side = 'right') => {
-    const d = z.get(k), x = side === 'right' ? fx + fw + 12 : fx - 12;
-    const t = g.append('text').attr('class', 'xr-d-label').attr('x', x).attr('y', y).attr('text-anchor', side === 'right' ? 'start' : 'end');
-    t.append('tspan').attr('font-weight', 650).text(zoneByKey.get(k).short);
-    t.append('tspan').attr('x', x).attr('dy', 14).attr('class', 'xr-d-sub').text(d.status === 'none' ? 'not evaluated' : `${d.poor} of ${d.applicable} poor`);
-  };
-  label('systems', top + 18);
-  label('shared', top + 40 + 1.5 * fh);
-  label('records', top + 40 + 3.5 * fh);
-  label('grounds', top + 66 + 4 * fh);
-  label('exterior', top + 40 + 1.5 * fh, 'left');
-  g.selectAll('[data-zone]').on('click', function () { const k = this.dataset.zone; selectZone(xs.zone === k ? null : k); });
-}
 
 // ---- empty state + wiring -----------------------------------------------------------------------
 function renderSuggestions(ctx, M) {
@@ -728,6 +693,7 @@ function renderSuggestions(ctx, M) {
 const monthYear = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', year: 'numeric' });
 const SYS = { cur: '2023 – now system', pre: '2017 – 2023 system' };
 
+// The history tab: a headline, the key change and the timeline.
 function renderHistory(points, rec, pm, M, xs) {
   const t = trendSummary(points, pm.era);
   const other = points.filter((p) => p.era !== pm.era).length;
@@ -784,6 +750,7 @@ function openMethod() {
   dlg.querySelector('summary')?.focus();
 }
 
+// Connect the X-Ray's controls once.
 function wire() {
   if (wired) return;
   wired = true;
@@ -832,6 +799,7 @@ function wire() {
   });
 }
 
+// The methodology section, one question per disclosure.
 function renderMethod() {
   const box = $('xr-method');
   const sec = (title, body, open = false) => `<details class="disclosure"${open ? ' open' : ''}><summary>${title}</summary><div class="disclosure-body">${body}</div></details>`;

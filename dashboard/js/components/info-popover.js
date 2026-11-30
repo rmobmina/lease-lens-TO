@@ -42,6 +42,7 @@ function play(show) {
   };
 }
 
+// Create the shared popover element once.
 function ensure() {
   if (pop) return pop;
   pop = document.createElement('div');
@@ -57,6 +58,7 @@ function ensure() {
   return pop;
 }
 
+// The title and text for an info button, from content/info.js or the page.
 function contentFor(btn) {
   const key = btn.dataset.info;
   const base = INFO[key] ?? { title: btn.getAttribute('aria-label') || 'About this', body: '' };
@@ -69,6 +71,7 @@ function contentFor(btn) {
   return { ...base, body: (base.body || '') + lead + extra };
 }
 
+// Open the popover for a button, or close it if it is already open there.
 export function open(btn) {
   ensure();
   if (current === btn) { close(true); return; }
@@ -89,6 +92,7 @@ export function open(btn) {
   pop.focus({ preventScroll: true });
 }
 
+// Close the popover, optionally returning focus to its button.
 export function close(returnFocus) {
   if (!current) return;
   const btn = current;
@@ -98,6 +102,7 @@ export function close(returnFocus) {
   if (returnFocus && btn.isConnected) btn.focus({ preventScroll: true });
 }
 
+// True while a popover is open.
 export const isOpen = () => !!current;
 
 // Below the button if it fits, otherwise above; clamped horizontally to the viewport (8px gutter).
@@ -123,6 +128,7 @@ function place() {
   pop.style.transformOrigin = `${Math.round(ox)}px ${pop.dataset.side === 'above' ? '100%' : '0'}`;
 }
 
+// Wire every info button on the page, including ones added later.
 export function initInfoPopovers() {
   ensure();
   // Every button gets the same state attributes, including ones added to the page later.

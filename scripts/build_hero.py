@@ -49,14 +49,17 @@ K = math.cos(math.radians(ORIGIN[1]))           # Web Mercator metres -> ground 
 OX, OY = lonlat_to_merc(*ORIGIN)
 
 
+# Web Mercator metres to the drawing's integer coordinates.
 def local_merc(x, y):
     return (round((x - OX) * K), round((y - OY) * K))
 
 
+# Longitude and latitude to the drawing's integer coordinates.
 def local_ll(lon, lat):
     return local_merc(*lonlat_to_merc(lon, lat))
 
 
+# True when a point lies inside the hero's bounding box.
 def in_box(lon, lat):
     return WEST <= lon <= EAST and SOUTH <= lat <= NORTH
 
@@ -70,6 +73,7 @@ def flat(points):
     return out
 
 
+# Every massing footprint inside the box, with its height.
 def buildings():
     x0, y0 = lonlat_to_merc(WEST, SOUTH)
     x1, y1 = lonlat_to_merc(EAST, NORTH)
@@ -131,11 +135,13 @@ def rentals():
     return found
 
 
+# The scale build_massing.py applied to a building at this latitude.
 def K_SHARD(lat):
     # build_massing.py scales each building by the cosine of its own latitude
     return math.cos(math.radians(lat))
 
 
+# The roads, shoreline and named streets inside the box, from the centreline file.
 def streets():
     csv.field_size_limit(10 ** 9)
     roads, shore, named = [], [], {}
@@ -173,6 +179,7 @@ def streets():
     return roads, shore, labels
 
 
+# Build the hero JSON and its fallback SVG.
 def main():
     bl = buildings()
     rent = rentals()
@@ -237,6 +244,7 @@ def content_frame(doc, margin=0.03):
     sy = lambda x, y, z=0: -(x * fx + y * fy) * math.sin(e) - z * math.cos(e)
     xs, ys = [], []
 
+    # Undo delta encoding: absolute points from a flat list of offsets.
     def walk(a):
         x = y = 0
         for k in range(0, len(a), 2):
@@ -257,6 +265,7 @@ def content_frame(doc, margin=0.03):
     return [round(x0 - mx), round(y0 - my), round(x1 + mx), round(y1 + my)]
 
 
+# A static isometric SVG of the hero, for browsers without scripting.
 def fallback_svg(doc):
     b, e = math.radians(BEARING), math.radians(ELEVATION)
     fx, fy = math.sin(b), math.cos(b)
@@ -266,6 +275,7 @@ def fallback_svg(doc):
     sy = lambda x, y, z=0: -(x * fx + y * fy) * se - z * ce
     fx0, fy0, fx1, fy1 = doc['frame']
 
+    # Undo delta encoding into a list of points.
     def unflat(a):
         pts, x, y = [], 0, 0
         for k in range(0, len(a), 2):

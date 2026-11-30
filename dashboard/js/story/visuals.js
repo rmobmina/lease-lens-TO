@@ -6,6 +6,7 @@
 import { esc, fmt, pct, cssVar, tip } from '../ui.js';
 import { renderTimeline } from '../sections/xray-timeline.js';
 
+// Draw one of the story's visuals into an element.
 export function drawVisual(kind, el, D, app) {
   el.innerHTML = '';
   el.dataset.kind = kind;

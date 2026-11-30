@@ -271,6 +271,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
       car(c, noseIn ? D - 0.75 - 2.2 : D - 1.35, noseIn, yf);
     }
   }
+  // A parked car's boxes, nose-in or parallel.
   function car(cx, cz, noseIn, yf) {
     // body length along z when parked nose-in, along x when parallel
     const L = 4.4, Wc = 1.8;
@@ -290,6 +291,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   const INSET = 0.04;
   const insideRect = (cx, cz, hx, hz) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]
     .every(([i, j]) => inPlan(cx + i * Math.max(0, hx - INSET), cz + j * Math.max(0, hz - INSET)));
+  // Scale and place a template part inside its room.
   function fit(t) {
     const rz = t.rot?.[2] ?? 0, rx = t.rot?.[0] ?? 0;
     const alongX = Math.abs(Math.abs(rz) - Math.PI / 2) < 1e-6;      // a rod laid along x
@@ -476,11 +478,13 @@ function clipToRect(ring, a0, a1, b0, b1) {
   }
   return out;
 }
+// The signed area of a polygon.
 function polyArea(p) {
   let a = 0;
   for (let i = 0; i < p.length; i++) { const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length]; a += x0 * y1 - x1 * y0; }
   return a / 2;
 }
+// The centroid of a polygon.
 function centroid(p) {
   let A = 0, cx = 0, cy = 0;
   for (let i = 0; i < p.length; i++) {

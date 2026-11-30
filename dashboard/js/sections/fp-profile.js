@@ -16,6 +16,7 @@ import { pairedProfile, RATING_STEPS } from '../fingerprint-model.js';
 const FILL = { lowest: '--fp-0', low: '--fp-1', mid: '--fp-2', top: '--fp-3' };
 const MARK = { cur: { lowest: '0', low: '1', mid: '2', top: '3' }, pre: { lowest: '1', low: '2', mid: '3–4', top: '5' } };
 
+// The two buildings' category profiles side by side.
 export function renderProfile(box, pa, pb, { onArea } = {}) {
   if (!pa || !pb) { box.innerHTML = ''; box.hidden = true; return []; }
   box.hidden = false;

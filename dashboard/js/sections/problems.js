@@ -15,6 +15,7 @@ const MIN_FLOOR = 5;    // never rank a share from fewer buildings than this
 // than 30 buildings show their base ("3 of 9 bldgs"), so a small sample is never mistaken for a large one.
 export const minRatedFor = (nBuildings) => Math.min(MIN_RATED, Math.max(MIN_FLOOR, Math.ceil(nBuildings / 2)));
 
+// The most common inspection problems chart, one page of items at a time.
 export function renderProblems(ctx, state) {
   const { latest, pm, ward } = ctx;
   const box = document.getElementById('problem-chart');
@@ -128,6 +129,7 @@ export function renderProblems(ctx, state) {
   </ul>`;
 }
 
+// The tooltip for one inspection item.
 function problemTip(d, nBuildings) {
   return `<div class="tt-title">${esc(d.label)}</div><div class="tt-sub">City item name: ${esc(d.official)}</div>
     <dl><dt>Rated poorly</dt><dd><b>${fmt.n(d.poor)}</b> buildings (${pct(d.share, 1)})</dd>

@@ -13,6 +13,7 @@ import { snapshot, play } from '../chart-motion.js';
 let wardPage = 0, pagedWard = null, pagerWired = false, lastCtx = null;
 const WARD_ROW = 26;
 
+// The ward comparison chart.
 export function renderWards(ctx, settled = false) {
   const { pm, ward } = ctx;
   lastCtx = ctx;

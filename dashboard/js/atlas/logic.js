@@ -19,6 +19,7 @@ import { wardLowShares } from '../model.js';
 export const LEVEL_ORDER = ['city', 'area', 'building'];
 export const ZOOM = { areaIn: 12, areaOut: 11.5, buildingIn: 14, buildingOut: 13.5, building: 16, max: 19 };
 
+// The map's level of detail for a zoom, with hysteresis so it doesn't flicker at a boundary.
 export function levelFor(z, prev = 'city') {
   if (prev === 'building') return z < ZOOM.areaOut ? 'city' : z < ZOOM.buildingOut ? 'area' : 'building';
   if (prev === 'area') return z >= ZOOM.buildingIn ? 'building' : z < ZOOM.areaOut ? 'city' : 'area';
@@ -29,6 +30,7 @@ export function levelFor(z, prev = 'city') {
 // then a slow, smooth fade as you zoom in, down to a faint wash once single buildings show, so the
 // hand-over from wards to buildings reads as one change of scale rather than a swap.
 export const WARD_FADE = { from: 11, to: 15, hi: 1, lo: 0.08 };
+// How opaque the ward fill is at a zoom: strong for the city, faint once buildings show.
 export function wardFillOpacity(z) {
   const { from, to, hi, lo } = WARD_FADE;
   const t = Math.min(1, Math.max(0, (z - from) / (to - from)));
@@ -45,6 +47,7 @@ export const RATIO_BREAKS = [0.5, 0.85, 1.15, 1.5];
 export const CLASS_LABELS = ['Well below the city', 'Below the city', 'About the same as the city', 'Above the city', 'Well above the city'];
 export const SMALL_WARD = 30; // fewer evaluated buildings than this: the share is drawn, but flagged as unstable
 
+// Each ward's share of buildings in the lowest-scoring group, with its class and size.
 export function wardChoropleth(pm) {
   const rows = wardLowShares(pm.latest, pm);
   const low = pm.latest.filter((r) => r.score <= pm.t10).length;
@@ -79,8 +82,10 @@ export function choroplethSummary(ch, fmtPct) {
 // Ground metres per degree near Toronto (equirectangular; errors are well under 1% inside the city).
 const R = 6378137;
 const M_PER_DEG = (R * Math.PI) / 180;
+// Metres per degree of latitude and longitude at a latitude.
 export const metresPerDeg = (lat) => ({ y: M_PER_DEG, x: M_PER_DEG * Math.cos((lat * Math.PI) / 180) });
 
+// The approximate distance in metres between two points.
 export function distanceM(a, b) {
   const k = metresPerDeg((a.lat + b.lat) / 2);
   return Math.hypot((a.lon - b.lon) * k.x, (a.lat - b.lat) * k.y);
@@ -97,9 +102,11 @@ export function distanceM(a, b) {
 //  3. A decluttering pass merges any two groups whose discs would still overlap on screen, largest first,
 //     so the view never shows a pile of overlapping numbers.
 export const CELL_PX = 88;
+// A group disc's diameter in pixels for its building count.
 export const clusterDiameter = (n) => Math.round(Math.min(56, 20 + 4.2 * Math.sqrt(n)));
 
 const TILE = 256;
+// A point's Web Mercator pixel position at a zoom.
 export function mercator(lat, lon, z) {
   const s = TILE * 2 ** z;
   const sin = Math.sin((lat * Math.PI) / 180);
@@ -111,6 +118,7 @@ export const cellKey = (lat, lon, zi, cellPx = CELL_PX) => {
   return `${zi}:${Math.floor(x / cellPx)}:${Math.floor(y / cellPx)}`;
 };
 
+// Group buildings into screen-space clusters for a zoom, merging discs that would overlap.
 export function clusterScreen(pts, zoom, { cellPx = CELL_PX, gap = 6 } = {}) {
   const zi = Math.floor(zoom);
   const cells = new Map();
@@ -139,6 +147,7 @@ export function clusterScreen(pts, zoom, { cellPx = CELL_PX, gap = 6 } = {}) {
   }
   return out;
 }
+// Add one building to a cluster's counts and running sums.
 function add(c, p) {
   c.n++;
   if (p.band === 'low10') c.low10++;
@@ -148,7 +157,9 @@ function add(c, p) {
   c.minLat = Math.min(c.minLat, p.lat); c.maxLat = Math.max(c.maxLat, p.lat);
   c.minLon = Math.min(c.minLon, p.lon); c.maxLon = Math.max(c.maxLon, p.lon);
 }
+// A cluster's mean position from its running sums.
 const done = (c) => ({ ...c, lat: c.lat / c.n, lon: c.lon / c.n });
+// Merge two clusters, weighting their centres by count.
 function merge(a, b) {
   const n = a.n + b.n;
   return {
@@ -193,6 +204,7 @@ export function footprintLatLngs(entry, lat, lon) {
 export const LENS_IDS = ['distribution', 'wards', 'changes', 'age', 'problems', 'movers'];
 export const SHOW_IDS = ['all', 'low25', 'low10'];
 
+// The map's state as an address query string.
 export function encodeExplore(s) {
   const q = [];
   if (s.center && s.zoom != null) q.push(`at=${s.center[0].toFixed(4)},${s.center[1].toFixed(4)},${+s.zoom.toFixed(2)}`);
@@ -204,6 +216,7 @@ export function encodeExplore(s) {
   return `#/explore${q.length ? `?${q.join('&')}` : ''}`;
 }
 
+// Read the map's state from an address query string, ignoring invalid values.
 export function decodeExplore(query = '') {
   const p = new URLSearchParams(query);
   const out = {};
@@ -224,6 +237,7 @@ export function decodeExplore(query = '') {
 
 // Addresses from the dashboard-era site keep working: each one lands on the same content in the atlas.
 const LEGACY_TABS = { where: 'wards', age: 'age', problems: 'problems', reinspections: 'changes', movers: 'movers' };
+// The new address for an old route, or null when the route is current.
 export function legacyRoute(route, arg) {
   if (/^q[1-5]$/.test(route)) return `#/explore?lens=${['wards', 'age', 'problems', 'changes', 'movers'][+route[1] - 1]}`;
   if (route === 'home') return '#/';

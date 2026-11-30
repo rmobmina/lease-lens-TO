@@ -90,8 +90,11 @@ export function initMap(el, handlers) {
   return map;
 }
 
+// Resolves once the ward boundaries have loaded (or failed).
 export const wardsLoaded = () => geoReady ?? Promise.resolve();
+// The map's current level of detail: city, area or building.
 export const getLevel = () => level;
+// Re-measure the map after its box changes size, if it is on screen.
 export const invalidate = () => { if (map && map.getContainer().clientWidth > 0) map.invalidateSize({ pan: false }); };
 // Where a place is on screen (client coordinates), for motion that starts at the thing on the map.
 export function clientPointOf(lat, lon) {
@@ -101,6 +104,7 @@ export function clientPointOf(lat, lon) {
   if (p.x < 0 || p.y < 0 || p.x > r.width || p.y > r.height) return null;
   return { x: r.left + p.x, y: r.top + p.y };
 }
+// The map's centre and zoom, or null before it exists.
 export function getView() {
   if (!map) return null;
   const c = map.getCenter();
@@ -133,6 +137,8 @@ function onZoom() {
   drawSelection();
 }
 
+let parkTimer = 0;
+// Switch the map's level of detail and show the layers that belong to it.
 function applyLevel(next, first = false) {
   level = next;
   const c = map.getContainer();
@@ -144,7 +150,10 @@ function applyLevel(next, first = false) {
   map.getPane('clusters').style.pointerEvents = next === 'area' ? '' : 'none';
   map.getPane('buildings').style.pointerEvents = next === 'building' ? '' : 'none';
   if (next === 'area') drawClusters(); else { cancelMotion('clusters'); clusterLayer.clearLayers(); drawn = null; }
-  if (next === 'building') styleMarkers();
+  // Detach the ~3,600 building dots when they aren't shown (after the pane's fade), so the canvas stops redrawing them on every zoom and pan.
+  clearTimeout(parkTimer);
+  if (next === 'building') { if (!map.hasLayer(bldLayer)) bldLayer.addTo(map); styleMarkers(); }
+  else parkTimer = setTimeout(() => { if (level !== 'building' && map.hasLayer(bldLayer)) map.removeLayer(bldLayer); }, first ? 0 : 400);
   labelWard();
   if (!first) H.onLevel?.(next);
 }
@@ -152,6 +161,7 @@ function applyLevel(next, first = false) {
 // ---- wards ------------------------------------------------------------------------------------------------
 const CLASS_VAR = ['--ch-0', '--ch-1', '--ch-2', '--ch-3', '--ch-4'];
 
+// A ward's fill and outline for its share of low scores, selection and hover.
 function wardStyle(f) {
   const w = f.properties.ward;
   const row = D?.ch?.byWard.get(w);
@@ -176,15 +186,18 @@ function ensureHatch() {
   document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
     <pattern id="ward-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" style="fill:var(--surface)"/></pattern></defs></svg>`);
 }
+// The striped overlay for wards with too few buildings for a stable share.
 const hatchStyle = (f) => {
   const small = D?.ch?.byWard.get(f.properties.ward)?.small;
   return { pane: 'hatch', stroke: false, fillColor: 'url(#ward-hatch)', fillOpacity: small ? wardStyle(f).fillOpacity : 0 };
 };
+// Restyle the ward polygons and their stripes.
 function styleWards() {
   wardLayer?.setStyle(wardStyle);
   hatchLayer?.setStyle(hatchStyle);
 }
 
+// Draw the ward polygons and stripes with their hover and click handlers.
 function buildWards() {
   ensureHatch();
   wardLayer = L.geoJSON(wardsGeo, {
@@ -209,6 +222,7 @@ function buildWards() {
   H.onWardsReady?.();
 }
 
+// A ward's tooltip: its name and share of low-scoring buildings.
 function wardTip(p) {
   const row = D?.ch?.byWard.get(p.ward);
   if (!row) return `<div class="tt-title">${esc(p.name)}</div><div class="tt-sub">No evaluated buildings in this scoring system.</div>`;
@@ -232,6 +246,7 @@ function labelWard() {
     .addTo(map);
 }
 
+// The map bounds of a ward, or null before the wards load.
 export function wardBoundsOf(ward) {
   const layer = wardLayer?.getLayers().find((l) => l.feature.properties.ward === ward);
   return layer ? layer.getBounds() : null;
@@ -240,8 +255,10 @@ export function wardBoundsOf(ward) {
 // ---- buildings (canvas) ------------------------------------------------------------------------------------
 const STYLE = { low10: { radius: 5.5, fo: 0.95 }, low25: { radius: 4.5, fo: 0.9 }, other: { radius: 3.5, fo: 0.7 } };
 const ORDER = { other: 0, low25: 1, low10: 2 };
+// True when a score band is shown under the Buildings shown filter.
 const shownBand = (band, show) => show === 'all' || band === 'low10' || (show === 'low25' && band === 'low25');
 
+// Create one canvas dot per building, lowest scores on top.
 function buildMarkers() {
   bldLayer.clearLayers();
   markers.clear();
@@ -262,6 +279,7 @@ function buildMarkers() {
   styleMarkers();
 }
 
+// Colour, size and dim the building dots for the current filter, ward and selection.
 function styleMarkers() {
   if (!D || !markers.size) return;
   const { ward, selected, show } = D;
@@ -296,6 +314,7 @@ export function buildingsInView() {
 // groups visibly are, not from where they were heading.
 const MAX_TRAVEL = 320; // px
 
+// The building groups for a zoom level (cached per scoring system, filter and half-zoom step).
 function clustersFor(zoom) {
   const z = Math.round(zoom * 2) / 2;
   const key = `${D.pm.era}|${D.show}|${z}`;
@@ -324,6 +343,7 @@ function visiblePositions() {
   return pos;
 }
 
+// One group's marker: a disc sized by its count, with a red arc for its lowest-scoring share.
 function clusterMarker(c, { ghost = false } = {}) {
   const d = clusterDiameter(c.n);
   const share = c.low10 / c.n; // the red arc: share of the group in the lowest 10%
@@ -342,6 +362,7 @@ function clusterMarker(c, { ghost = false } = {}) {
   return m;
 }
 
+// Draw the groups in view, animating them from their parent group when zooming.
 function drawClusters({ incremental = false } = {}) {
   // A pan at the same zoom only adds the groups that came into view; it never interrupts a split.
   if (incremental && drawn && level === 'area' && D) {
@@ -419,6 +440,7 @@ function drawClusters({ incremental = false } = {}) {
   });
 }
 
+// Zoom to a group so its buildings separate.
 function zoomIntoCluster(c) {
   const z = map.getZoom();
   const b = L.latLngBounds([c.minLat, c.minLon], [c.maxLat, c.maxLon]);
@@ -443,6 +465,7 @@ function drawPicks() {
   }
 }
 
+// Draw the selected building's ring and outline, and the Compare mode's picks.
 function drawSelection() {
   selLayer.clearLayers();
   drawPicks();
@@ -469,6 +492,7 @@ function insets() {
   const i = H.insets?.() ?? { left: 0, right: 0, top: 0, bottom: 0 };
   return { paddingTopLeft: [i.left + 24, i.top + 24], paddingBottomRight: [i.right + 24, i.bottom + 24], ...i };
 }
+// Leaflet animation options, or none under reduced motion.
 const motion = (o = {}) => (reduced() ? { animate: false } : { animate: true, duration: 0.6, ...o });
 
 // Camera flights: Leaflet's flyTo. A new flight (or any drag, wheel or pinch) replaces the current one
@@ -486,6 +510,7 @@ function flyTo(latlng, zoom, duration) {
   map.flyTo(target, zoom, { duration: duration ?? cameraDuration(px + Math.abs(zoom - map.getZoom()) * 260) });
 }
 
+// Fly to the whole city.
 export function showCity() {
   if (!map) return;
   const i = insets();
@@ -516,6 +541,7 @@ export function whenSettled() {
   return flying ? new Promise((res) => map.once('moveend', res)) : Promise.resolve();
 }
 
+// Move the map to a saved view, if it is not already there.
 export function setView(view, { animate = true } = {}) {
   if (!map || !view) return;
   const cur = map.getCenter();

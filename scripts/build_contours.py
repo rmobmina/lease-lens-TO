@@ -5,6 +5,7 @@ import math, sys
 W, H, STEP = 1600, 1000, 6
 bumps = [(-0.18,0.10,520,1.0),(0.30,0.05,380,-0.7),(0.62,0.18,460,0.9),(0.95,0.02,420,-0.6),(1.10,0.55,560,0.8),
          (0.78,0.92,500,-0.9),(0.42,1.05,600,1.1),(0.05,0.85,440,-0.8),(0.20,0.45,300,0.45),(0.70,0.50,340,-0.35),(0.86,0.14,150,0.55),(0.56,0.86,170,-0.5),(0.30,0.80,120,0.35)]
+# The height field: a sum of Gaussian bumps.
 def f(x, y):
     v = 0
     for bx, by, r, a in bumps:
@@ -16,6 +17,7 @@ nx, ny = W//STEP+1, H//STEP+1
 F = [[f(i*STEP, j*STEP) for i in range(nx)] for j in range(ny)]
 lo = min(min(r) for r in F); hi = max(max(r) for r in F)
 levels = [lo+(hi-lo)*(k+0.5)/17 for k in range(17)]
+# The point where the contour crosses an edge, by linear interpolation.
 def interp(p1, p2, v1, v2, t):
     u = (t-v1)/(v2-v1) if v2 != v1 else 0.5
     return (p1[0]+(p2[0]-p1[0])*u, p1[1]+(p2[1]-p1[1])*u)

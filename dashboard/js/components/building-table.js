@@ -19,6 +19,7 @@ export const COLS = [
   { key: 'units', label: 'Units', get: (r) => r.units, num: true },
 ];
 
+// Sort buildings by a column, then by address.
 export function sortBuildings(rows, { key, dir }) {
   const col = COLS.find((c) => c.key === key) ?? COLS[1];
   const cmp = col.cmp ?? ((a, b) => a - b);

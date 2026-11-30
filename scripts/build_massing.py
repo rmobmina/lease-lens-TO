@@ -74,6 +74,7 @@ def latest_buildings():
     return list(out.values())
 
 
+# Parse a number, returning None for blanks and non-finite values.
 def num(v):
     try:
         v = float(str(v).strip())
@@ -86,6 +87,7 @@ def affine_fit(pts):
     """Least squares lat/lon ~ a*X + b*Y + c (same approach as shared/js/data.js)."""
     x0, y0 = 312000, 4840000
 
+    # Solve the 3x3 least-squares system for one output coordinate.
     def solve(key):
         m = [[0.0] * 3 for _ in range(3)]
         v = [0.0] * 3
@@ -111,6 +113,7 @@ def affine_fit(pts):
 
 
 class Massing:
+    # Open the massing shapefile and index every record's bounding box on a grid.
     def __init__(self):
         self.shx = read_shx(SRC + '.shx')
         self.attrs = list(read_dbf(SRC + '.dbf'))
@@ -127,6 +130,7 @@ class Massing:
                     self.grid[(cx, cy)].append(i)
         self.cache = {}
 
+    # The indices of massing records whose grid cells fall within r of a point.
     def near(self, x, y, r):
         ids = set()
         for cx in range(int((x - r) // CELL), int((x + r) // CELL) + 1):
@@ -134,11 +138,13 @@ class Massing:
                 ids.update(self.grid.get((cx, cy), ()))
         return [i for i in ids if not (self.bbox[i][2] < x - r or self.bbox[i][0] > x + r or self.bbox[i][3] < y - r or self.bbox[i][1] > y + r)]
 
+    # A record's polygons (outer ring and holes), read once and cached.
     def polys(self, i):
         if i not in self.cache:
             self.cache[i] = group_rings(read_polygon(self.shp, self.shx[i][0]))
         return self.cache[i]
 
+    # A record's heights in metres: its top, base and whether the top is the average.
     def part(self, i):
         a = self.attrs[i]
         avg, mx, mn = a['AVG_HEIGHT'] or 0, a['MAX_HEIGHT'] or 0, a['MIN_HEIGHT'] or 0
@@ -146,6 +152,7 @@ class Massing:
         return {'id': i, 'base': mn if mn > 0.5 else 0.0, 'top': top, 'max': mx, 'hsrc': a['HEIGHT_SRC'], 'bsrc': a['BLDG_SRC']}
 
 
+# Match every evaluated building to the massing data and write the shards and index.
 def build():
     M = Massing()
     print(f'{len(M.bbox):,} massing records indexed')
@@ -175,6 +182,7 @@ def build():
     print(json.dumps(counts, indent=1))
 
 
+# The massing entry for one building: matched shapes, or an approximate block when no reliable match exists.
 def match(M, b):
     base = {'rsn': b['rsn'], 'storeys': b['storeys'], 'units': b['units']}
     if b['lat'] is None:
@@ -193,6 +201,7 @@ def match(M, b):
                     continue  # raised part with no usable height: skip rather than invent one
             cand.append({'i': i, 'poly': poly, 'd': d, 'area': -ring_area(poly[0]) * k * k, **part})
 
+    # True for a candidate big enough, tall enough and on the ground to count as the main building.
     def substantial(c):
         return c['area'] >= 60 and c['top'] >= 4 and c['base'] == 0
 
@@ -215,6 +224,7 @@ def match(M, b):
     masses = seeds[:]
     ids = {c['i'] for c in masses}
 
+    # Add rooftop parts that stand on or touch the matched masses.
     def add_rooftop():
         for c in cand:
             if c['i'] not in ids and c['base'] > 0 and any(point_in_poly(c['poly'][0][0], s['poly']) or touching(s, c, k) for s in masses):
@@ -257,6 +267,7 @@ def match(M, b):
     cy = sum(c['poly'][0][j][1] for c in seeds for j in range(len(c['poly'][0]))) / sum(len(c['poly'][0]) for c in seeds)
     loc = lambda p: [round((p[0] - cx) * k, 2), round((p[1] - cy) * k, 2)]
 
+    # A polygon's rings simplified and converted to local metres.
     def rings(poly, tol):
         out = []
         for r in [poly[0]] + poly[1]:
@@ -278,6 +289,7 @@ def match(M, b):
     return entry
 
 
+# The nearby massing shapes drawn as context around the building.
 def context(M, cx, cy, k, skip, loc):
     out = []
     for i in M.near(cx, cy, CONTEXT_M / k):
@@ -298,6 +310,7 @@ def context(M, cx, cy, k, skip, loc):
     return out
 
 
+# True when two shapes' bounding boxes touch within a tolerance in metres.
 def touching(a, b, k, tol=0.6):
     ra, rb = a['poly'][0], b['poly'][0]
     ba = [min(p[0] for p in ra), min(p[1] for p in ra), max(p[0] for p in ra), max(p[1] for p in ra)]
@@ -315,10 +328,12 @@ def height_ok(top, storeys):
     return strict_height(top, storeys) or (storeys >= 2 and PER_STOREY[0] * (storeys - 1) <= top <= PER_STOREY[1] * storeys)
 
 
+# True when a height is plausible for the building's storey count.
 def strict_height(top, storeys):
     return bool(storeys) and PER_STOREY[0] <= top / storeys <= PER_STOREY[1]
 
 
+# An approximate block for a building without a reliable massing match.
 def approximate(base, b, why, ambiguous=False, candidate_m=None):
     s = b['storeys'] or 3
     return {**base, 'provenance': 'approximate', 'height_m': round(EST_STOREY_M * s, 1),

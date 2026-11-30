@@ -39,9 +39,12 @@ const ROOM = ['room', 'roomEnd', 'floorTint', 'trim', 'stair', 'metal', 'runner'
   'equipmentDark', 'panel', 'duct', 'pipe', 'bin', 'binAlt', 'paint', 'carBody', 'carGlass', 'tire'];
 const DIM = 0.42;                // how far unselected rooms fade toward the sky colour
 
+// Clamp a number to the range 0 to 1.
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
+// Cubic ease-in-out for 0 to 1.
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+// Create the X-Ray's Three.js scene in a container and return the API the page drives it with.
 export function createXrayScene(container, { onSelect, onHover, onItem, onItemHover, onFinding, onContextLost, palette, reducedMotion }) {
   const canvasWrap = document.createElement('div');
   canvasWrap.className = 'xr-canvas';
@@ -101,6 +104,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   // active corner's frame. Planes start "closed" (an empty region).
   const planes = Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -1e6));
   const CLIPPED = new Set([...FACADE, ...ROOF, 'outline']);
+  // Give the materials the cutaway may slice their clipping planes (once each).
   function clipMaterials() {
     for (const m of kit.all()) {
       if (!CLIPPED.has(m.userData.name) || m.clippingPlanes?.length) continue;
@@ -178,6 +182,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     syncOpen(true);
     applyVisuals();
   }
+  // Remove the current building and its board from the scene and free their GPU memory.
   function clearBuilding() {
     clearSheet();
     if (!state.building) return;
@@ -186,6 +191,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.building = null;
     state.cut = null;
   }
+  // Remove the inspection board and free its geometry and textures.
   function clearSheet() {
     if (!state.sheet) return;
     state.sheet.parent?.remove(state.sheet);
@@ -210,6 +216,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.items = new Map((state.records ?? []).map((i) => [i.col, { ...i, zone: 'records' }]));
   }
   const tileVariant = (it) => `${it.cls}:${it.num ?? ''}:${it.col}`;
+  // Show these record items as tiles on the board and in the overlay copy.
   function setRecords(items) {
     state.records = items;
     tileTargets.clear();
@@ -233,6 +240,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     applyVisuals();
     requestRender();
   }
+  // Cut the building open at one of its corners.
   function useCorner(key) {
     const b = state.building;
     state.corner = key;
@@ -279,10 +287,12 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (mode !== 'exterior' && state.sheet) boxPoints(new THREE.Box3().setFromObject(state.sheet), pts);
     return pts;
   }
+  // Add the eight corners of a box to a list of points.
   function boxPoints(bx, pts = []) {
     for (const x of [bx.min.x, bx.max.x]) for (const y of [bx.min.y, bx.max.y]) for (const z of [bx.min.z, bx.max.z]) pts.push([x, y, z]);
     return pts;
   }
+  // The height of the building's highest part, including rooftop plant.
   function topOf() { const b = state.building; return Math.max(b.bounds.top + 0.9, b.plantTop); }
   // The camera never enters the building: whatever moved it, if it ends up inside the footprint prism
   // (plus a margin) it backs out along its own line of sight.
@@ -303,6 +313,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const side = Math.max(w * 0.07, labels) / w;
     return { l: side, r: side, t: h < 480 ? 0.08 : 0.1, b: h < 480 ? 0.07 : 0.09 };
   }
+  // The camera's position around its target, as radius and angles.
   function currentSpherical() { return new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)); }
   // keep: 'none' = default angles for the mode, 'azimuth' = keep the reader's heading, 'both' = keep both
   function frameHome(animate = true, keep = 'none', ms = 800, mode = state.mode === 'focus' ? 'cutaway' : state.mode) {
@@ -317,6 +328,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     fitTo(modelPoints(mode), theta, phi, animate ? ms : 0, true);
     state.atHome = true;
   }
+  // Move the camera so these points fill the view from the given angles.
   function fitTo(pts, theta, phi, ms, isHome = false) {
     const fit = fitView(pts, { theta, phi, fov: camera.fov, aspect: camera.aspect, insets: safeInsets(), near: camera.near * 4 });
     const target = new THREE.Vector3(...fit.target);
@@ -332,6 +344,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.panLimit = Math.max(state.home.r * 0.9, target.distanceTo(state.home.target) + 1);
     moveTo(target, Math.max(fit.distance, controls.minDistance), theta, phi, ms);
   }
+  // Animate the camera to a target, distance and angles.
   function moveTo(target, dist, azimuth, polar, ms = 700) {
     const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     const fresh = s.radius < 1e-3;
@@ -479,6 +492,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   // and forth by ~1e-16; it then reports a change forever and rendering would never go idle. Motion below
   // a micrometre counts as none. `commit` = remember this view as the last one checked.
   const seen = { p: new THREE.Vector3(NaN, NaN, NaN), t: new THREE.Vector3(), q: new THREE.Quaternion() };
+  // Notice a camera move and update the callouts that depend on it.
   function viewMoved(commit = true) {
     const moved = Number.isNaN(seen.p.x) || seen.p.distanceToSquared(camera.position) > 1e-12
       || seen.t.distanceToSquared(controls.target) > 1e-12 || 1 - Math.abs(seen.q.dot(camera.quaternion)) > 1e-12;
@@ -488,6 +502,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   // ---- the notch -----------------------------------------------------------------------------------
   const openTarget = () => (state.mode === 'exterior' || (state.mode === 'focus' && state.selected === 'exterior') ? 0 : 1);
+  // Animate the cutaway open or closed to match the current mode.
   function syncOpen(instant = false) {
     if (state.pending) return;            // a corner switch is under way; it opens to the target itself
     const to = openTarget(), from = state.open;
@@ -510,6 +525,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     }, CLOSE_MS);
   }
   const aW = new THREE.Vector3(), bW = new THREE.Vector3(), kW = new THREE.Vector3();
+  // Place the clipping planes that cut the notch into the building.
   function placeNotch() {
     const b = state.building, c = state.cut?.corner;
     const k = ease(clamp01(state.open));
@@ -531,6 +547,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   // ---- appearance -------------------------------------------------------------------------------------------
   const tmpColor = new THREE.Color();
+  // Apply the theme's sky, fog and ground colours.
   function applyColours() {
     const P = state.palette;
     scene.background.set(P.sky);
@@ -538,6 +555,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     hemi.groundColor.set(P.ground);
     for (const m of kit.all()) if (m.emissive && m.userData.name !== 'light') m.emissive.set(P.accent);
   }
+  // Apply the current mode, selection and cutaway to every part of the building.
   function applyVisuals() {
     const b = state.building;
     if (!b) return;
@@ -597,6 +615,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     mat('context').color.set(P.mat.context).lerp(tmpColor.set(P.sky), recede);
     mat('contextEdge').color.set(P.mat.contextEdge).lerp(tmpColor.set(P.sky), recede * 0.8);
   }
+  // Set a material's glow, if it can glow.
   function emissive(m, v) { if (m.emissive) m.emissiveIntensity = v; }
   const dimTarget = (z) => (state.selected && state.selected !== z && state.mode !== 'exterior' ? (z === 'records' ? 0.5 : DIM) : 0);
 
@@ -604,6 +623,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   // (sight lines to the building's middle and top, and in the cutaway to the room stack's bottom, middle
   // and the focused room, so even a low neighbour in front of the opening fades)
   const ray = new THREE.Ray(), hitPt = new THREE.Vector3(), focusPts = [];
+  // Fade the neighbouring buildings that stand between the camera and this one.
   function fadeContext() {
     const b = state.building;
     if (!b) return;
@@ -651,13 +671,16 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   // ---- tweens + render on demand ---------------------------------------------------------------------------
   const tweens = new Map();
+  // Animate one value from a start to an end over a duration (or set it at once).
   function tween(key, from, to, apply, ms) {
     if (!ms) { tweens.delete(key); apply(to); requestRender(); return; }
     tweens.set(key, { start: performance.now(), from, to, apply, ms });
     requestRender();
   }
   let frame = 0, last = 0;
+  // Ask for one frame to be drawn (several requests in a frame share it).
   function requestRender() { if (!frame && !state.disposed) frame = requestAnimationFrame(renderFrame); }
+  // Draw one frame: step the tweens and camera, render, then place the labels.
   function renderFrame(now) {
     frame = 0;
     const dt = last ? Math.min(64, now - last) : 16;
@@ -708,6 +731,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   scene.add(outlineRoot);
   const outlines = [];
   const MAX_GROUPS = 4;
+  // The dashed outline for one highlighted object, created the first time it is needed.
   function outlineAt(k) {
     if (outlines[k]) return outlines[k];
     const m = new LineMaterial({ linewidth: 3, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, dashSize: 0.32, gapSize: 0.2 });
@@ -719,6 +743,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     outlineRoot.add(o);
     return (outlines[k] = o);
   }
+  // Fit an outline around a box's twelve edges.
   function setOutline(o, t) {
     if (o.userData.src === t) return;
     const pos = [];
@@ -838,6 +863,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   const shownItem = (g) => g.items.find((i) => i.col === state.finding) ?? g.items[0];
   // a finding's colour: its rating class on the 0–3 (or 1–5) rating palette; no rating = "Not evaluated" grey
   const findingColour = (f) => state.palette.rating[f.cls] ?? state.palette.rating.na;
+  // The callout group that holds an item.
   function groupOf(col) { for (const g of state.groups.values()) if (g.items.some((f) => f.col === col)) return g; return null; }
   // up to MAX_GROUPS callouts, lowest-rated first; the chosen finding's always among them
   function shownGroups() {
@@ -847,6 +873,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (sel && !top.includes(sel)) top[top.length - 1] = sel;
     return top;
   }
+  // Group the inspection's findings into callouts by the object they point at.
   function setFindings(list) {
     state.findings = list ?? [];
     state.groups = new Map();
@@ -895,6 +922,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   const v = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const camDir = new THREE.Vector3();
+  // Where a category's label points: a spot on the part of the building it covers.
   function anchorOf(zone) {
     const b = state.building;
     if (zone === 'exterior') {
@@ -914,6 +942,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   // the board's outline corners, header and every tile centre (world), for the visibility tests
   let boardPts = null;
+  // The board's corners and centre, for testing whether it is in view.
   function boardPoints() {
     if (boardPts) return boardPts;
     const pts = [];
@@ -960,6 +989,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.boardWhy = 'behind';
     return pts.some((p) => occludedFrom(camera.position, p));
   }
+  // True when the building hides a point from the camera.
   function occluded(p) {
     const b = state.building;
     const dir = p.clone().sub(camera.position);
@@ -977,6 +1007,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (m?.transparent && m.opacity < 0.25) return false;
     return true;
   }
+  // Project the callouts and category labels to the screen and lay them out without overlaps.
   function placeLabels() {
     const b = state.building;
     const w = canvasWrap.clientWidth, h = canvasWrap.clientHeight;
@@ -1091,6 +1122,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     canvasWrap.dataset.anchors = items.filter((i) => i.finding && (i.visible || state.groups.get(i.key)?.why === 'in-board')).map((i) => `${i.key}@${Math.round(i.x)},${Math.round(i.y)}`).join(' ');
     canvasWrap.dataset.board = state.boardOverlay ? `overlay(${state.boardWhy})` : wantBoard ? 'in-scene' : '';
   }
+  // Replace the category labels and redraw.
   function setLabels(labels) { state.labels = labels; requestRender(); }
   // projected extent of the visible model, 0..1 of the canvas (y down)
   // (in Focus on a room, the room is the subject: its label goes beside the room, not beside a building
@@ -1108,7 +1140,9 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   // ---- picking -----------------------------------------------------------------------------------------------
   const ndc = new THREE.Vector2();
+  // True when an object and all its parents are visible.
   function shown(o) { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; }
+  // The rated object under the pointer, if any.
   function hitAt(ev) {
     const b = state.building;
     if (!b) return null;
@@ -1121,11 +1155,13 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       && !(CLIPPED.has(materialName(h.object)) && inNotch(h.point)));
     return hits[0] ?? null;
   }
+  // The name of an object's material (its part of the building).
   function materialName(o) { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m.userData.name; }
   let hotItem = null;
   // a rated object answers to the pointer while its colours show: a room's in the open cutaway, the
   // façade's while the exterior is the category chosen
   const liveSpot = (u) => (u?.spot && state.spots.get(u.spot)?.items.length && (!u.facade || state.selected === 'exterior') ? u.spot : null);
+  // Highlight what the pointer is over and report it to the page.
   function setHover(zone, ev, item = null, spot = null) {
     if (item !== hotItem) { hotItem = item; hoverItem(item); onItemHover?.(item); }
     if (spot !== state.hotSpot) {
@@ -1205,6 +1241,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   // ---- size follows the viewer container -------------------------------------------------------------------------
   let lastSize = '';
+  // Match the drawing buffer to the container's size; false when nothing changed.
   function resize() {
     // hidden (a parked X-Ray): keep the drawing buffer as it is until the view shows again
     if (!canvasWrap.clientWidth && lastSize) return false;

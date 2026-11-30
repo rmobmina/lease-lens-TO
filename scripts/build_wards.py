@@ -28,6 +28,7 @@ KX = 111320 * math.cos(math.radians(LAT0))
 KY = 110540
 
 
+# The distance from a point to a segment, in local metres.
 def seg_dist(p, a, b):
     ax, ay = a[0] * KX, a[1] * KY
     bx, by = b[0] * KX, b[1] * KY
@@ -58,6 +59,7 @@ def simplify(pts, tol):
     return [p for p, f in zip(pts, keep) if f]
 
 
+# Simplify one ring, splitting it at its farthest point so both halves keep their shape.
 def ring(r):
     closed = r[0] == r[-1]
     body = r[:-1] if closed else r
@@ -70,6 +72,7 @@ def ring(r):
     return out if len(out) >= 4 else [[round(x, 5), round(y, 5)] for x, y in r]
 
 
+# Read the ward boundaries, simplify them and write the app's ward file.
 def main():
     src = json.load(open(SRC))
     feats = []

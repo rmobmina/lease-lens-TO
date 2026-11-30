@@ -214,6 +214,7 @@ function placeLabels(g, points, { bounds: [lo, hi], priority }) {
   }
 }
 
+// How a point's score differs from the one before, in words.
 function deltaText(p) {
   if (p.delta == null) return p.prev == null && p.era === 'cur' ? 'First evaluation in the 2023 – now system; not compared with older scores.' : 'First evaluation in this system.';
   return p.delta === 0 ? `No change from ${formatDate(p.prev.date)}.` : `${signed(p.delta)} points since ${formatDate(p.prev.date)} (${p.prev.score}).`;

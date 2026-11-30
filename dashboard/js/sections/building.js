@@ -20,6 +20,7 @@ import { openQuestions } from './questions.js';
 
 const BAND_CLS = { low10: 'band-low10', low25: 'band-low25', other: 'band-ok' };
 
+// A distance in metres or kilometres, rounded for reading.
 const distance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 // opts: { tab: 'summary'|'nearby'|'history', onClose, onTab, onInspect(rsn, uid?), onSelect(rsn), onWard(ward), onPeriod(era), onLens(id) }
@@ -99,6 +100,7 @@ function renderBuildingCard(box, ctx, M, opts) {
   box.querySelector('[data-act="questions"]')?.addEventListener('click', (e) => openQuestions({ rec: r, M, opener: e.currentTarget }));
 }
 
+// The Nearby tab: the closest evaluated buildings and how they score.
 function renderNearby(el, r, ctx, M) {
   const { pm } = ctx;
   const near = nearby(r, pm.latest, 4, 1500);
@@ -113,6 +115,7 @@ function renderNearby(el, r, ctx, M) {
     ${pm.era === 'cur' ? `<p class="place-link"><a href="#/compare/${r.rsn}" data-depth>Compare buildings with the same score&nbsp;→</a></p>` : ''}`;
 }
 
+// The History tab: the building's scores over time.
 function renderHistory(el, r, ctx, M, opts) {
   const { pm } = ctx;
   const all = buildingEvaluations(M.data.byRsn.get(r.rsn) ?? []);
@@ -149,6 +152,7 @@ const SORT_ICON = `<svg class="ward-sort-icon" viewBox="0 0 20 20" width="20" he
 // silently hides buildings with exactly the same score.
 export const LIST_N = 5;
 const LIST_MIN = 3;   // short screens or large text show fewer rows, never fewer than this
+// A ward's lowest- or highest-scoring buildings, with how many more share the edge score.
 export function wardExtremes(inWard, which, n = LIST_N) {
   const dir = which === 'high' ? -1 : 1;
   const sorted = [...inWard].sort((a, b) => dir * (a.score - b.score) || a.address.localeCompare(b.address));
@@ -158,6 +162,7 @@ export function wardExtremes(inWard, which, n = LIST_N) {
   return { shown, edge, tiedMore };
 }
 
+// The ranked list of a ward's lowest or highest buildings.
 function wardListHtml(inWard, pm, n) {
   const { shown, edge, tiedMore } = wardExtremes(inWard, wardList, n);
   return `<ol class="near-list ward-rank">${shown.map((d) => `
@@ -166,6 +171,7 @@ function wardListHtml(inWard, pm, n) {
     ${tiedMore ? `<p class="place-note">${fmt.n(tiedMore)} more building${tiedMore === 1 ? '' : 's'} also scored ${edge}.</p>` : ''}`;
 }
 
+// The ward card: its share of low scores and its lowest or highest buildings.
 function renderWardCard(box, ctx, M, opts) {
   const { pm, ward, ch } = ctx;
   box.classList.remove('is-compact');
@@ -248,6 +254,7 @@ function renderWardCard(box, ctx, M, opts) {
 // The card stays short (the page never scrolls); the full list opens on request.
 export const sortWardRows = sortBuildings;   // kept under its old name for the tests
 
+// Open the table of every evaluated building in a ward.
 function openWardTable(inWard, name, pm, M, opts, opener) {
   openBuildingDialog({
     id: 'ward-table-dialog', kicker: `${pm.P.label} system`, title: `Every evaluated building in ${name}`,
@@ -257,6 +264,7 @@ function openWardTable(inWard, name, pm, M, opts, opener) {
   });
 }
 
+// Connect the place panel's buttons to their actions.
 function wire(box, opts, rsn) {
   box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.act;

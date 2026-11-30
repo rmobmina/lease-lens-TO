@@ -16,8 +16,13 @@ export const normalizeAddress = (text) => text.toUpperCase().replace(/[.,#']/g, 
   .split(' ').map((w) => ABBR[w] ?? w).join(' ');
 
 const normCache = new WeakMap(); // record → normalised address (the records themselves are never modified)
+// A record's normalised address, computed once.
 const normOf = (r) => { let a = normCache.get(r); if (a === undefined) normCache.set(r, (a = normalizeAddress(r.address))); return a; };
 
+// One collator for every comparison: localeCompare with options builds a new one per call.
+const byAddress = new Intl.Collator('en', { numeric: true }).compare;
+
+// The best address matches for typed text, ranked from exact to anywhere in the address.
 export function rankMatches(records, text, limit = 8) {
   const v = normalizeAddress(text);
   if (!v) return [];
@@ -29,7 +34,7 @@ export function rankMatches(records, text, limit = 8) {
     const rank = a === v ? -1 : i === 0 ? 0 : a[i - 1] === ' ' ? 1 : 2;
     out.push({ r, rank });
   }
-  out.sort((x, y) => x.rank - y.rank || x.r.address.localeCompare(y.r.address, 'en', { numeric: true }));
+  out.sort((x, y) => x.rank - y.rank || byAddress(x.r.address, y.r.address));
   return out.slice(0, limit).map((x) => x.r);
 }
 

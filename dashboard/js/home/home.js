@@ -7,18 +7,21 @@ import { reducedMotion } from '../motion.js';
 
 let atlas = null, mounting = false, onPickCb = null;
 
+// The homepage drawing's colours from the current theme.
 const colors = () => ({
   bg: cssVar('--atlas-bg'), road: cssVar('--atlas-road'), shore: cssVar('--atlas-shore'),
   line: cssVar('--atlas-line'), fill: cssVar('--atlas-fill'),
   rental: cssVar('--atlas-rental'), rentalFill: cssVar('--atlas-rental-fill'), rentalFillHover: cssVar('--atlas-rental-hover'),
 });
 
+// Wire the homepage's links and remember what a picked building should open.
 export function initHome({ onPick } = {}) {
   onPickCb = onPick;
   // The header (and its mobile menu) is shared with the map: main.js wires it.
   document.addEventListener('themechange', () => atlas?.restyle());
 }
 
+// Mount the homepage's 3D city the first time the homepage shows.
 export function showHome() {
   if (atlas || mounting) return;
   mounting = true;

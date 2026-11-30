@@ -56,9 +56,12 @@ const SHORT = new Map(FP_GROUPS.map((g) => [g.key, g.short]));
 // an area's short name, with everything after its first word dropped on phones ("Shared spaces" → "Shared")
 const phoneShort = (s) => { const [w, ...rest] = s.split(' '); return rest.length ? `${w}<span class="fp-wide-only"> ${rest.join(' ')}</span>` : w; };
 
+// The colour for a rating level.
 const ratingColor = (v) => cssVar(`--fp-${v}`);
+// The name of the scoring system a record belongs to.
 const sysName = (r) => SCALES[r.era].system;
 
+// Draw the comparison of two buildings, or the city view, for the current tab.
 export function renderFingerprint(ctx, M, state) {
   const { pm } = ctx;
   last = [ctx, M, state];
@@ -195,7 +198,9 @@ const CITY_MIN_CELL = 12;
 // The strips under the city's columns: one per building of the pair scored in the current system, labelled with a
 // short form of its address; the labels' width (measured in the page's own font) sets the gutter on the left.
 const stripSides = (pair) => (pair ? [['a', pair.a], ['b', pair.b]].filter(([, p]) => p.era === 'cur') : []);
+// A building's address shortened to fit a strip label.
 const shortAddr = (rec) => { const t = titleCase(rec.address); return t.length <= 22 ? t : `${t.slice(0, 21).replace(/\s+\S*$/, '')}…`; };
+// The width the strip labels need beside the chart.
 function stripGut(pair, box) {
   const sides = stripSides(pair);
   if (!sides.length) return 0;
@@ -211,6 +216,7 @@ function stripGut(pair, box) {
   }));
   return Math.ceil(Math.min(170, w)) + 22;   // swatch, label, gap
 }
+// Redraw the citywide chart to fit its box.
 function drawCityFitted() {
   if (!lastCity) return;
   const { layout, pop } = lastCity;
@@ -228,6 +234,7 @@ function drawCityFitted() {
   drawCity(box, { ...layout, groups: layout.groups.filter((g) => g.key === cityArea) }, pop, { one: true, pair: lastCity.pair });
 }
 
+// Mark the active tab and show its panel.
 function syncTabs() {
   for (const t of TABS) {
     const btn = $(`fp-tab-${t}`), on = t === tab;
@@ -236,6 +243,7 @@ function syncTabs() {
     $(`fp-panel-${t}`).hidden = !on;
   }
 }
+// Switch tabs and redraw, optionally moving focus.
 function showTab(t, focus = false, focusAfter = null) {
   if (t === tab) { if (last) renderFingerprint(...last); return; }
   tab = t;
@@ -470,6 +478,7 @@ function drawMatrix(table, pa, pb, ctx) {
 // Hover, focus and arrow keys. One tab stop per chart; arrows move between items.
 // Hovering an item highlights the same item in every chart on the page (linked comparison).
 const hotCol = (col) => document.querySelectorAll('#fp-main [data-col]').forEach((n) => n.classList.toggle('is-hot', n.dataset.col === col));
+// Attach tooltips, keyboard focus and hover links to a grid of item cells.
 function bindCells(svg, cells, flat, tipHtml, spoken, label = 'Inspection items') {
   const hot = hotCol;
   // the cells are bound to their positions; the tooltip data is the matching entry of `flat`
@@ -604,6 +613,7 @@ function drawCity(box, layout, pop, { one = false, pair = null } = {}) {
     (d) => `${d.it.stat.label}: ${pct(d.it.stat.lowShare)} rated 0 or 1, ${pct(d.it.stat.belowTopShare)} rated 2 or lower, across ${fmt.n(d.it.stat.rated)} buildings.${theirs(d.col).map((t) => ` ${t.name}: ${t.text}.`).join('')}`);
 }
 
+// The tooltip for one city cell: the share at each rating, and the two buildings' ratings.
 function cityTip(s, n, pop, theirs = []) {
   const row = (v) => `<dt><span class="swatch bar" style="background:${ratingColor(v)}"></span> ${v}</dt><dd>${pct(s.dist[v] / s.rated, 1)} (${fmt.n(s.dist[v])})</dd>`;
   return `<div class="tt-title">${esc(s.label)}</div><div class="tt-sub">${esc(s.groupLabel)} · ${fmt.n(s.rated)} ${pop.ward ? `${esc(pop.ward)} ` : ''}buildings rated it</div>
@@ -645,6 +655,7 @@ function renderTable(pa, pb) {
   $('fp-table-body').innerHTML = pairRows(pa, pb).flatMap((g) => g.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(g.label)}</td><td>${txt(r.a, pa.scale)}</td><td>${txt(r.b, pb.scale)}</td><td>${r.stat.rated ? pct(r.stat.lowShare, 1) : '–'}</td></tr>`)).join('');
 }
 
+// The methodology notes under the comparison.
 function renderMethod(pm, layout) {
   const nItems = layout.stats.size;
   $('fp-method').innerHTML = `<ul>

@@ -6,6 +6,7 @@
 
 export const BUCKETS = 8; // façade orientation bins (45° each) used for the cutaway
 
+// A flat ring without a repeated closing point.
 export function cleanRing(r) {
   const out = [...r];
   if (out.length >= 4 && out[0] === out.at(-2) && out[1] === out.at(-1)) out.splice(-2, 2);
@@ -19,6 +20,7 @@ export function area(r) {
   return a / 2;
 }
 
+// True when a point lies inside a flat ring.
 export function pointInRing(x, y, r) {
   let inside = false;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
@@ -109,6 +111,7 @@ export function insetRing(r, d, ri = 0) {
   return out;
 }
 
+// The direction bucket a wall normal falls in.
 export function bucketOf(nx, ny) {
   const step = (2 * Math.PI) / BUCKETS;
   return ((Math.round(Math.atan2(ny, nx) / step) % BUCKETS) + BUCKETS) % BUCKETS;
@@ -128,6 +131,7 @@ export function corners(r, minTurn = 0.35) {
   return out;
 }
 
+// The convex hull of a set of points (monotone chain).
 export function convexHull(p) {
   const pts = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -194,6 +198,7 @@ export function wingFrames(rings, { max = 3, minSide = 6 } = {}) {
   }
   return best ? best.w : [];
 }
+// Split a footprint into wings along a direction.
 function wingsAlong(rings, th, max, minSide) {
   const r = rings[0];
   const ux = Math.cos(th), uy = Math.sin(th), vx = -uy, vy = ux;
@@ -247,6 +252,7 @@ function largestRect(g, nu, nv) {
   return best;
 }
 
+// A plain block sized from storeys and units, for a building without a massing match.
 export function syntheticMass(entry) {
   const s = Math.max(1, entry.storeys || 3);
   const perFloor = Math.max(220, Math.min(2600, ((entry.units || 20) / s) * 95));

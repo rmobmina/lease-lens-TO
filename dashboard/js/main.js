@@ -35,12 +35,15 @@ import { drawVisual } from './story/visuals.js';
 import { scoreDistribution } from './story/selectors.js';
 import { initHome, showHome } from './home/home.js';
 import { animate, DUR, reducedMotion } from './motion.js';
-import * as Display from './display-settings.js';
+import { setupDisplayPanel } from './app/display-panel.js';
+import { parseHash, compareHash } from './app/routes.js';
+import { REVEAL, stopReveal, revealDepth, closeInto } from './app/reveal.js';
 import * as Atlas from './atlas/map.js';
 import { initSearch } from './atlas/search.js';
 import { wardChoropleth, choroplethSummary, encodeExplore, decodeExplore, legacyRoute, footprintLatLngs, SMALL_WARD } from './atlas/logic.js';
 
 const $ = (id) => document.getElementById(id);
+// True when the window is phone-width, where the rails become bottom sheets.
 const narrow = () => window.innerWidth <= 760;
 
 // ---- analysis layers: one at a time, beside the map ---------------------------------------------------
@@ -89,6 +92,7 @@ function choropleth(era = state.period) {
   if (!chCache.has(era)) chCache.set(era, wardChoropleth(M.byPeriod[era]));
   return chCache.get(era);
 }
+// Everything a view needs to draw: the chosen period, ward, selection and the app's actions.
 function context() {
   const pm = M.byPeriod[state.period];
   const inWard = (r) => !state.ward || r.ward === state.ward;
@@ -108,17 +112,13 @@ function recOf(rsn) {
 }
 
 // ---- routing ------------------------------------------------------------------------------------------------
-function parseHash() {
-  const h = location.hash.replace(/^#\/?/, '');
-  const [path, query = ''] = h.split('?');
-  const [route = '', arg, arg2] = path.split('/');
-  return { route, arg: arg ? decodeURIComponent(arg) : undefined, arg2: arg2 ? decodeURIComponent(arg2) : undefined, query };
-}
 function navigate(hash) {
   if (location.hash === hash) onRoute(); else location.hash = hash;
 }
+// Run the router only when the address differs from the one last handled.
 function routeIfChanged() { if (location.hash !== handled) onRoute(); }
 
+// Show whatever the address asks for, redirecting old addresses first.
 function onRoute() {
   handled = location.hash;
   const { route, arg, arg2, query } = parseHash();
@@ -199,15 +199,18 @@ function applyExplore(q) {
   markNav();
 }
 
+// The map's current address: its view, ward, selection, analysis layer and filters.
 function exploreHash() {
   return encodeExplore({ ...(Atlas.getView() ?? {}), ward: state.ward, selected: state.selected, lens: state.lens, period: state.period, mapShow: state.mapShow });
 }
+// True while the map itself is the page on screen (not a deeper level or the story).
 const onMapRoute = () => parseHash().route === 'explore' && state.depth === 'map' && !story?.active();
 // Write the current view into the current history entry (no new entry).
 function commitView() {
   if (onMapRoute()) history.replaceState(history.state, '', exploreHash());
   $('nav-explore').setAttribute('href', state.depth === 'map' && onMapRoute() ? exploreHash() : (lastExplore ?? '#/explore'));
 }
+// Add a history entry for a new map state, so Back returns to the one before it.
 function pushExplore() {
   if (story?.active()) return;
   const h = exploreHash();
@@ -217,6 +220,7 @@ function pushExplore() {
   lastExplore = h;
 }
 
+// Switch between the homepage and the atlas.
 function setLayer(layer) {
   if (layer === 'home') showHome(); // lazy: mounts the homepage atlas once
   if (state.layer === layer && $('app').hidden === (layer === 'home')) return;
@@ -229,19 +233,22 @@ function setLayer(layer) {
   if (layer === 'work') { ensureMap(); requestAnimationFrame(() => { Atlas.invalidate(); if (themeStale) { themeStale = false; Atlas.restyle(); } }); }
 }
 
+// Mark the header link for the page on screen as current.
 function markNav() {
   const cur = story?.active() ? 'story' : state.depth === 'page' ? state.page : 'explore';
   document.querySelectorAll('.atlas-nav [data-route]').forEach((a) => (a.dataset.route === cur ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
 
 // ---- the map ---------------------------------------------------------------------------------------------------
-let viewTimer = 0;
+let viewTimer = 0, levelFrame = 0;
+// Create the map once and connect its events to the app.
 function ensureMap() {
   Atlas.initMap($('map'), {
     insets: mapInsets,
     onBuilding: (rsn) => select(rsn, { fly: false }),
     onWard: (w) => setWard(w),
-    onLevel: () => { if (M && state.depth === 'map') renderChrome(); },
+    // Re-render the panels on the next frame, so the zoom that crossed a level finishes painting first.
+    onLevel: () => { cancelAnimationFrame(levelFrame); levelFrame = requestAnimationFrame(() => { if (M && state.depth === 'map') renderChrome(); }); },
     onView: () => {
       clearTimeout(viewTimer);
       viewTimer = setTimeout(() => { if (!M) return; commitView(); if (state.depth === 'map') { renderInView(); renderSummary(); } }, 220);
@@ -265,6 +272,7 @@ function mapInsets() {
   return { left, right: lens ? box.right - lens.left : 0, top: 0, bottom: 0 };
 }
 
+// Push the current state to the map, then redraw the panels around it.
 function renderMapLevel() {
   if (!M) return;
   const ctx = context();
@@ -296,6 +304,7 @@ function keepFocus(fn) {
   if (key && !host.contains(document.activeElement)) (host.querySelector(key) ?? (host.id === 'place' ? $('place-title') : null))?.focus({ preventScroll: true });
 }
 
+// Redraw the panels around the map without losing keyboard focus.
 function renderChrome() {
   if (!M) return;
   keepFocus(renderChromeNow);
@@ -304,6 +313,7 @@ function renderChrome() {
 // One 'panel' animation at a time (motion.js): opening something else mid-way simply takes over.
 let placeId = '', placeOpener = null;
 let presentSeq = 0; // story chapters: only the newest one may finish its moves
+// The screen point the place panel and deeper levels open out of: the selected building or ward.
 function placeOrigin() {
   const r = state.selected && (M.byPeriod[state.period].latestByRsn.get(state.selected) ?? M.anyByRsn?.get(state.selected));
   if (r?.lat != null) return Atlas.clientPointOf(r.lat, r.lon);
@@ -311,10 +321,12 @@ function placeOrigin() {
   if (b) { const c = b.getCenter(); return Atlas.clientPointOf(c.lat, c.lng); }
   return null;
 }
+// Set an element's transform origin to a screen point (or its left edge).
 function originStyle(el, pt) {
   const r = el.getBoundingClientRect();
   el.style.transformOrigin = pt ? `${Math.round(pt.x - r.left)}px ${Math.round(pt.y - r.top)}px` : '0 50%';
 }
+// Animate the place panel growing out of the selected building.
 function placeIn(el) {
   originStyle(el, placeOrigin());
   animate('panel', {
@@ -323,6 +335,7 @@ function placeIn(el) {
     done: () => { el.style.opacity = ''; el.style.transform = ''; el.style.transformOrigin = ''; },
   });
 }
+// Animate a copy of the closed place panel shrinking back into the map.
 function placeOut(el, html, rect, pt) {
   // the content is already gone: shrink a copy back toward where it came from
   const ghost = document.createElement('aside');
@@ -340,6 +353,7 @@ function placeOut(el, html, rect, pt) {
   });
 }
 
+// Redraw every panel around the map: crumbs, title, place, legend, analysis layer and summaries.
 function renderChromeNow() {
   const ctx = context();
   renderCrumbs($('crumbs'));
@@ -390,6 +404,7 @@ function renderChromeNow() {
   if (state.depth !== 'map') $('rail-right').inert = !detail;
 }
 
+// The map's title card, with a hint that fits the current zoom level.
 function renderTitle() {
   const sub = {
     city: 'Zoom in to see how inspection results vary.',
@@ -425,6 +440,7 @@ function toMap(fn) {
   markNav();
 }
 
+// The map legend and the score groups named in the Buildings shown filter.
 function renderLegend() {
   // the "Buildings shown" filter names its groups by score
   $('show-low25').textContent = `${M.byPeriod[state.period].t25} or below`;
@@ -462,6 +478,7 @@ function renderLegend() {
 
 // A text equivalent of the map for screen readers: what level is showing and what it says.
 let lastSummary = '';
+// A one-sentence text summary of what the map shows, for screen readers.
 function renderSummary() {
   const level = Atlas.getLevel();
   const ch = choropleth();
@@ -514,6 +531,7 @@ function renderLensMenu() {
 // another card): the new view rises in briefly from where the old one was, and a newer switch mid-way
 // cancels the running one.
 let lensShown = null, lensAnim = null;
+// Open, redraw or close the analysis layer beside the map.
 function renderLens(ctx) {
   const box = $('lens');
   const l = state.lens && lensById.get(state.lens);
@@ -546,12 +564,14 @@ function renderLens(ctx) {
   });
 }
 
+// The score distribution analysis layer.
 function renderDistribution(ctx) {
   const el = $('dist-chart');
   if (!ctx.latest.length) { el.innerHTML = '<p class="empty">No evaluated buildings here in this scoring system.</p>'; return; }
   drawVisual('distribution', el, { dist: { ...scoreDistribution({ latest: ctx.latest }), label: ctx.pm.P.long } });
 }
 
+// Choose an analysis layer (or none) and record it in the address.
 function setLens(id, { focus = false } = {}) {
   state.lens = id && lensById.has(id) ? id : null;
   if (!story?.active()) commitView();
@@ -565,6 +585,7 @@ function setLens(id, { focus = false } = {}) {
 // it starts only once the X-Ray has drawn, so nothing pops in afterwards. Going back reverses it into
 // the same point. Any newer move cancels a running one; reduced motion swaps instantly.
 let revealFrom = null; // client point the next depth level opens out of
+// Open a deeper level from the map, remembering the map's place and where to reveal from.
 function goDeep(hash) {
   commitView();
   lastExplore = exploreHash();
@@ -573,33 +594,17 @@ function goDeep(hash) {
   onRoute();
 }
 
-const REVEAL = { open: 520, close: 340, ease: 'cubic-bezier(0.22, 0.8, 0.24, 1)', easeIn: 'cubic-bezier(0.45, 0, 0.7, 0.4)' };
-function circleAt(pt) {
-  const r = $('depth').getBoundingClientRect();
-  const x = Math.round(pt.x - r.left), y = Math.round(pt.y - r.top);
-  const R = Math.ceil(Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y)));
-  return { small: `circle(14px at ${x}px ${y}px)`, big: `circle(${R}px at ${x}px ${y}px)`, origin: `${pt.x - $('map-wrap').getBoundingClientRect().left}px ${pt.y - $('map-wrap').getBoundingClientRect().top}px` };
-}
 const STORY_FADE = 240; // ms: the story's crossfades between stage views
 // the story's move into a building (chapter 4): flight down to it, a beat on arrival, then the X-Ray opens out of it
 const STORY_FLIGHT = 900, STORY_HOLD = 100, STORY_REVEAL = 450;
 const STORY_MAP_FLIGHT = 800; // ms: the story's unhurried camera moves between the city and a ward
-function stopReveal() {
-  for (const el of [$('depth'), $('map-wrap'), ...$('depth-body').querySelectorAll('.view')]) el.getAnimations().forEach((a) => { if (a.id === 'reveal') a.cancel(); });
-}
-function revealDepth(pt, duration = REVEAL.open) {
-  const d = $('depth'), c = circleAt(pt);
-  d.style.visibility = '';
-  d.animate([{ clipPath: c.small, opacity: 0.35 }, { clipPath: c.big, opacity: 1 }], { duration, easing: REVEAL.ease, id: 'reveal' });
-  const m = $('map-wrap');
-  m.style.transformOrigin = c.origin;
-  m.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)', opacity: 0.6 }], { duration, easing: REVEAL.ease, id: 'reveal' });
-}
+// Return to the map exactly as it was before the deeper level opened.
 function backToMap() {
   if (history.state?.fromMap) { history.back(); return; }
   navigate(lastExplore ?? encodeExplore({ ward: state.ward, selected: state.selected, lens: state.lens, period: state.period, mapShow: state.mapShow }));
 }
 
+// Show a deeper level (X-Ray, compare, story or a text page) over the map.
 function openDepth(kind, page = null, after, { reveal: revealMs = REVEAL.open } = {}) {
   const prev = state.depth, prevPage = state.page, wasShown = !$('depth').hidden;
   if (prev === 'xray' && kind !== 'xray') parkXray();
@@ -650,6 +655,7 @@ function openDepth(kind, page = null, after, { reveal: revealMs = REVEAL.open } 
   }
 }
 
+// Close the deeper level and hand the map back, animating into the building when there is one.
 function closeDepth() {
   if (state.depth === 'map') return;
   const was = state.depth;
@@ -673,12 +679,7 @@ function closeDepth() {
   }
   if (!pt) { done(); return; }
   d.inert = true;
-  const c = circleAt(pt);
-  const m = $('map-wrap');
-  m.style.transformOrigin = c.origin;
-  m.animate([{ transform: 'scale(1.08)', opacity: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: REVEAL.close, easing: REVEAL.ease, id: 'reveal' });
-  d.animate([{ clipPath: c.big, opacity: 1 }, { clipPath: c.small, opacity: 0 }], { duration: REVEAL.close, easing: REVEAL.easeIn, id: 'reveal' })
-    .finished.then(done, () => {});
+  closeInto(pt).then(done, () => {});
 }
 
 // ---- the map's Compare mode -------------------------------------------------------------------------------------------------
@@ -697,6 +698,7 @@ function setPick(on) {
   else if ($('pick-card').contains(document.activeElement) || document.activeElement === document.body) $('compare-btn').focus({ preventScroll: true });
 }
 
+// Put a building into the next free slot of the map's Compare mode.
 function pickBuilding(rsn, { fly = false } = {}) {
   const p = state.pick, live = $('pick-live');
   const pm = M.byPeriod[state.period];
@@ -712,6 +714,7 @@ function pickBuilding(rsn, { fly = false } = {}) {
   if (fly) Atlas.showBuilding(r);
 }
 
+// The Compare mode card: both slots, which one is next, and the Compare button.
 function renderPick() {
   const card = $('pick-card'), p = state.pick;
   card.hidden = !p || state.depth !== 'map';
@@ -753,6 +756,7 @@ function renderPick() {
   }));
 }
 
+// Connect the Compare mode's buttons.
 function wirePick() {
   $('compare-btn').addEventListener('click', () => { closeMenus(); setPick(!state.pick); });
   $('pick-close').addEventListener('click', () => setPick(false));
@@ -786,6 +790,7 @@ function select(rsn, { fly = true, focus = false, open = false } = {}) {
   if (!rsn && document.activeElement === document.body) $('atlas-h1').focus({ preventScroll: true });
 }
 
+// Select a ward (or none), fly to it and record it in the address.
 function setWard(ward, { fly = true } = {}) {
   if (!story?.active()) commitView();
   state.ward = ward;
@@ -797,7 +802,6 @@ function setWard(ward, { fly = true } = {}) {
 }
 
 // The comparison's address: #/compare, #/compare/<A> (B suggested) or #/compare/<A>/<B> (both chosen).
-const compareHash = (a, b) => `#/compare${a ? `/${encodeURIComponent(a)}${b ? `/${encodeURIComponent(b)}` : ''}` : ''}`;
 
 // Comparison state: a patch object, or a function of the current state that returns one.
 function setFp(patch, hash) {
@@ -809,11 +813,13 @@ function setFp(patch, hash) {
   if (state.depth === 'compare') renderFingerprint(context(), M, state.fp);
 }
 
+// Switch the scoring system through its radio button, so every listener hears about it.
 function setPeriod(v) {
   const input = document.querySelector(`input[name="period"][value="${v}"]`);
   if (input && !input.checked) { input.checked = true; input.dispatchEvent(new Event('change')); }
 }
 
+// The first building whose address matches the text exactly, then by prefix, then anywhere.
 function findBuilding(text) {
   const v = text.trim().toUpperCase();
   if (!v) return null;
@@ -841,6 +847,7 @@ function syncControls() {
   $('ward').value = state.ward;
 }
 
+// The notes on dates and excluded evaluations for the chosen scoring system.
 function renderMetaNotes() {
   const pm = M.byPeriod[state.period];
   $('period-note').innerHTML = `Evaluations from ${formatDate(pm.dates[0])} to ${formatDate(pm.dates[1])}.`;
@@ -856,11 +863,13 @@ function renderMetaNotes() {
 
 // Search covers every evaluated building: the chosen system first, then buildings only in the other one.
 let searchSource = [];
+// Rebuild the search list: every building in this system, plus those only in the other one.
 function fillSearch() {
   const pm = M.byPeriod[state.period], other = M.byPeriod[state.period === 'cur' ? 'pre' : 'cur'];
   searchSource = [...pm.latest, ...other.latest.filter((r) => !pm.latestByRsn.has(r.rsn))];
 }
 
+// Connect the map's filters, search, scoring system and back button.
 function wireControls() {
   const radios = (name, fn) => document.querySelectorAll(`input[name="${name}"]`).forEach((i) => i.addEventListener('change', () => fn(i.value)));
   radios('period', (v) => {
@@ -900,6 +909,7 @@ function wireControls() {
 
 // ---- shell: menus, keys, theme -------------------------------------------------------------------------------------------
 const MENUS = [['lens-btn', 'lens-menu'], ['layers-btn', 'layers-panel']];
+// Close every header menu and pop-up panel except the one named.
 function closeMenus(except) {
   for (const [b, p] of MENUS) if (p !== except) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); }
   $('atlas-nav').classList.remove('open');
@@ -909,6 +919,7 @@ function closeMenus(except) {
 
 let themeStale = false; // theme changed while the map was hidden
 
+// Connect the header: saved buildings, menus, outside clicks, Escape and display settings.
 function wireShell() {
   // Saved buildings: a dialog over the map (sections/shortlist-view.js)
   $('shortlist-btn').addEventListener('click', (e) => {
@@ -962,7 +973,11 @@ function wireShell() {
     else if (state.ward) { setWard('', { fly: false }); e.preventDefault(); }
   });
 
-  setupDisplaySettings();
+  // The map can only be redrawn while it is on screen; a change on the homepage waits until it is.
+  setupDisplayPanel({ onRestyle: () => {
+    if (document.body.dataset.layer !== 'work') { themeStale = true; return; }
+    themeStale = false; Atlas.restyle(); render();
+  } });
 
   // Entering from the homepage: a short crossfade where the browser supports it. The hero drawing and the
   // map share a transition name, so the drawing settles into the map's box (a shared box, not a camera
@@ -976,84 +991,7 @@ function wireShell() {
   });
 }
 
-// Display settings (theme, text size, contrast, typeface, motion): a small panel under the header's Display
-// button. Every change applies at once and is saved per browser (display-settings.js). A theme change keeps
-// the circular reveal from the button (View Transitions), or a short colour cross-fade where that isn't
-// supported; a second change mid-reveal skips the running one to its end, so rapid changes never queue.
-function setupDisplaySettings() {
-  const btn = $('display-btn'), panel = $('display-panel'), form = $('display-form');
-  const root = document.documentElement;
-  let settings = Display.read();
-  Display.apply(settings);
-
-  const syncForm = () => {
-    for (const [k, v] of Object.entries(settings)) { const r = form.querySelector(`input[name="${k}"][value="${v}"]`); if (r) r.checked = true; }
-  };
-  syncForm();
-
-  // Charts, the map and the homepage drawing read colours and sizes when they draw, so they redraw after a change.
-  // The map can only be redrawn while it is on screen; a change on the homepage waits until it is.
-  const restyle = (layout) => {
-    document.dispatchEvent(new CustomEvent('themechange'));
-    if (layout) window.dispatchEvent(new Event('resize'));   // text size and typeface change the space labels need
-    if (document.body.dataset.layer !== 'work') { themeStale = true; return; }
-    themeStale = false; Atlas.restyle(); render();
-  };
-  const commit = (next) => {
-    const layout = next.text !== settings.text || next.font !== settings.font;
-    settings = next;
-    Display.save(settings);
-    Display.apply(settings);
-    syncForm();
-    restyle(layout);
-  };
-
-  let themeVT = null, fadeTimer = 0;
-  const change = (next) => {
-    const themeChanges = Display.isDark() !== (next.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : next.theme === 'dark');
-    if (!themeChanges || reducedMotion() || next.motion === 'reduce') { commit(next); return; }
-    if (!document.startViewTransition) {
-      clearTimeout(fadeTimer);
-      root.classList.add('theme-fade');
-      commit(next);
-      fadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 500);
-      return;
-    }
-    themeVT?.skipTransition();
-    const b = btn.getBoundingClientRect();
-    const x = b.left + b.width / 2, y = b.top + b.height / 2;
-    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    root.classList.add('theme-vt');
-    const vt = document.startViewTransition(() => commit(next));
-    themeVT = vt;
-    vt.ready.then(() => {
-      root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-        { duration: 450, easing: 'cubic-bezier(0.45, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' });
-    }).catch(() => {});
-    vt.finished.finally(() => { if (themeVT === vt) { themeVT = null; root.classList.remove('theme-vt'); } });
-  };
-
-  form.addEventListener('change', (e) => { if (e.target.name in settings) change(Display.clean({ ...settings, [e.target.name]: e.target.value })); });
-  form.addEventListener('submit', (e) => e.preventDefault());
-  $('display-reset').addEventListener('click', () => change({ ...Display.DEFAULTS }));
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (settings.theme === 'system') restyle(false); });
-
-  // Open / close. A non-modal dialog: Escape or a click outside closes it, and focus goes back to the button.
-  const open = (on, { focusButton = false } = {}) => {
-    panel.hidden = !on;
-    btn.setAttribute('aria-expanded', String(on));
-    if (on) (form.querySelector('input:checked') ?? form.querySelector('input'))?.focus();
-    else if (focusButton) btn.focus();
-  };
-  btn.addEventListener('click', () => open(panel.hidden));
-  $('display-close').addEventListener('click', () => open(false, { focusButton: true }));
-  document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('.display')) open(false); });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); e.stopPropagation(); open(false, { focusButton: true }); }
-  }, true);
-  panel.addEventListener('focusout', (e) => { if (!panel.hidden && e.relatedTarget && !e.relatedTarget.closest('.display')) open(false); });
-}
-
+// Enter the atlas from the homepage, with a crossfade where the browser supports it.
 export function enterWorkspace(hash) {
   const swap = () => { history.pushState(null, '', hash); onRoute(); };
   if (!document.startViewTransition || reducedMotion()) { swap(); return; }

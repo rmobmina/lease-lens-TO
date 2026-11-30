@@ -31,6 +31,7 @@ const CATEGORY_RANGE = {
   cur: ['NUMBERING OF PROPERTY', 'TENANT SERVICE REQUEST LOG'],
 };
 
+// Parse a number, returning null for blanks and N/A.
 function num(v) {
   if (v == null) return null;
   const t = String(v).trim();
@@ -39,6 +40,7 @@ function num(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+// A column name as readable words.
 function prettyCat(name) {
   return name.replace(/_/g, ' ').toLowerCase()
     .replace(/\b([a-z])/g, (m) => m.toUpperCase())
@@ -46,6 +48,7 @@ function prettyCat(name) {
     .replace(/Int\.\./g, 'Int.').replace(/Ext\.\./g, 'Ext.');
 }
 
+// The median of a list of numbers, or null.
 function median(arr) {
   if (!arr.length) return null;
   const s = [...arr].sort((a, b) => a - b);
@@ -84,6 +87,7 @@ function fitAffine(rows) {
   return { lat: solve('latGiven'), lon: solve('lonGiven'), n: pts.length };
 }
 
+// One CSV row as a record: its identifiers, score, date, location and item ratings.
 function normalize(era, raw, columns) {
   const C = COLS[era];
   const [c0, c1] = CATEGORY_RANGE[era];
@@ -154,6 +158,7 @@ function normalize(era, raw, columns) {
 // loads (one unbroken parse froze the homepage for ~150 ms on a laptop, several times that on a phone).
 const yieldToPage = () => new Promise((res) => setTimeout(res, 0));
 
+// Load and normalise both scoring systems' CSVs.
 async function loadAll(onProgress) {
   const out = { records: [], cats: {}, profile: {} };
   for (const era of ['pre', 'cur']) {

@@ -62,6 +62,7 @@ export function layoutLabels(items, box) {
   return out;
 }
 
+// Create the layer of labels and callout lines over the 3D canvas.
 export function createAnnotations(container, { onSelect, onHover }) {
   const layer = document.createElement('div');
   layer.className = 'xr-annot';
@@ -72,6 +73,7 @@ export function createAnnotations(container, { onSelect, onHover }) {
   container.append(layer);
   const els = new Map();
 
+  // The label element for a key, created the first time it is needed.
   function labelFor(key) {
     let el = els.get(key);
     if (el) return el;
@@ -138,6 +140,7 @@ export function createAnnotations(container, { onSelect, onHover }) {
       el._leader.style.display = el._dot.style.display = '';
     }
   }
+  // Hide a label and its leader line.
   function hide(el) { el.hidden = true; el._leader.style.display = el._dot.style.display = 'none'; }
 
   return { update, dispose() { layer.remove(); els.clear(); } };

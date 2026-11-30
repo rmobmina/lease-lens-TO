@@ -40,6 +40,7 @@ const FRIENDLY = {
   ENTRANCE_DOORS_WINDOWS: 'Entrance doors and windows',
   STORAGE_AREAS_LOCKERS: 'Storage areas and lockers',
 };
+// An inspection item's readable name.
 export const itemLabel = (col) => {
   if (FRIENDLY[col]) return FRIENDLY[col];
   const s = LL.prettyCat(col).toLowerCase();
@@ -49,8 +50,10 @@ export const itemLabel = (col) => {
 // 2023+ items that check paperwork or postings rather than physical conditions.
 // This grouping is ours (based on the item names) and is explained in the section notes.
 const RECORD_ITEM = /\b(LOG|PLAN)$|NOTIFICATION BOARD|EMERGENCY CONTACT SIGN|NUMBERING OF PROPERTY/;
+// True for record items (logs, plans and signs) rather than physical items.
 export const isRecordItem = (col) => RECORD_ITEM.test(col);
 
+// Each building's most recent evaluation.
 export function latestPerBuilding(recs) {
   const m = new Map();
   for (const r of recs) { const p = m.get(r.rsn); if (!p || r.time > p.time) m.set(r.rsn, r); }
@@ -80,6 +83,7 @@ export function lastChange(recs, rsn) {
   return { prev, latest, delta: prev ? latest.score - prev.score : null };
 }
 
+// One scoring system's evaluations, exclusions, latest-per-building, thresholds and pairs.
 function periodModel(all, era) {
   const inEra = all.filter((r) => r.era === era);
   const flagged = inEra.filter((r) => r.flags.some((f) => EXCLUDED_FLAGS.includes(f)));
@@ -101,6 +105,7 @@ function periodModel(all, era) {
   };
 }
 
+// The app's model: both scoring systems, wards and lookups built from the loaded data.
 export function buildModel(data) {
   const byPeriod = { cur: periodModel(data.records, 'cur'), pre: periodModel(data.records, 'pre') };
   for (const e of ['cur', 'pre']) byPeriod[e].cats = data.cats[e];
@@ -112,12 +117,14 @@ export function buildModel(data) {
   return { data, byPeriod, wards, wardName: new Map(wards.map((w) => [w.ward, w.name])), refTime };
 }
 
+// Which score group a score falls in: lowest 10%, lowest 25% or other.
 export const scoreBand = (score, pm) => (score <= pm.t10 ? 'low10' : score <= pm.t25 ? 'low25' : 'other');
 // A band in words: the actual scores it covers. ("Lowest 10%" reads as a mistake, because ties make it hold 11%.)
 export const bandLabel = (band, pm) => (band === 'low10' ? `Score of ${pm.t10} or below` : band === 'low25' ? `Score of ${pm.t10 + 1}–${pm.t25}` : `Score above ${pm.t25}`);
 
 // ---- per-question summaries -------------------------------------------------
 
+// Each ward's building count and share in the lowest-scoring groups.
 export function wardLowShares(latest, pm) {
   return d3.rollups(latest, (v) => ({
     n: v.length,
@@ -129,6 +136,7 @@ export function wardLowShares(latest, pm) {
     .sort((a, b) => b.share - a.share || d3.ascending(a.ward, b.ward));
 }
 
+// Pearson's correlation between two measures, or null with fewer than three points.
 export function pearson(pts, x, y) {
   if (pts.length < 3) return null;
   const mx = d3.mean(pts, x), my = d3.mean(pts, y);
@@ -144,6 +152,7 @@ export const AGE_ERAS = [
   ...[1950, 1960, 1970, 1980, 1990].map((d) => ({ key: `${d}`, label: `${d}s`, long: `Built in the ${d}s`, test: (y) => y >= d && y < d + 10 })),
   { key: '2000', label: '2000+', long: 'Built 2000 or later', test: (y) => y >= 2000 },
 ];
+// Score quartiles and outliers for each building-age era.
 export function ageGroups(pts) {
   return AGE_ERAS.map((era) => {
     const v = pts.filter((r) => era.test(r.yearBuilt));
@@ -171,6 +180,7 @@ export function itemProblemRates(latest, pm) {
   }).filter((d) => d.rated > 0);
 }
 
+// How many re-inspected buildings went up, down or stayed the same, and by how much.
 export function changeSummary(pairs) {
   const n = pairs.length;
   const up = pairs.filter((p) => p.delta > 0).length;
@@ -202,6 +212,7 @@ export function biggestMovers(pairs, n) {
 // latest score from more than two years before the newest inspection in the data is past its usual re-inspection
 // and may not reflect the building today. Measured from M.refTime (see buildModel), never from today's date.
 export const STALE_YEARS = 2;
+// How old an inspection is relative to the newest in the data, and whether it is stale.
 export function inspectionAge(rec, M) {
   if (!rec?.time || !M?.refTime) return { years: null, stale: false };
   const years = Math.max(0, (M.refTime - rec.time) / 864e5 / 365.25);
@@ -209,6 +220,7 @@ export function inspectionAge(rec, M) {
 }
 // "2.6 years" (one decimal under 10 years)
 export const ageText = (years) => `${years < 10 ? years.toFixed(1) : Math.round(years)} years`;
+// A note for a stale inspection, or an empty string.
 export function staleNote(rec, M) {
   const { years, stale } = inspectionAge(rec, M);
   if (!stale) return '';
