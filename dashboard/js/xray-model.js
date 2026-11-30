@@ -72,6 +72,31 @@ export const XRAY_ZONES = [
   },
 ];
 export const ZONE_KEYS = XRAY_ZONES.map((z) => z.key);
+
+// Rated objects in the model: the inspection items that have a matching object in the illustrative
+// rooms or on the façade. The object itself takes the colour of its item's actual rating (the lowest,
+// when one object stands for several items); nothing is drawn damaged and nothing says where in the
+// real building a problem is. Items with no matching object (lobby, laundry, pests, graffiti,
+// intercom…) stay in the side list only. One item can colour more than one object (2017 – 2023
+// rated entrance doors and windows together).
+export const ITEM_SPOTS = {
+  steps: { zone: 'shared', label: 'Stair', cur: ['STAIRWELL - LANDING AND STEPS'], pre: ['STAIRWELLS'] },
+  handrail: { zone: 'shared', label: 'Handrail', cur: ['INT. HANDRAIL / GUARD - SAFETY', 'INT. HANDRAIL / GUARD - MAINT.'], pre: ['INTERNAL_GUARDS_HANDRAILS'] },
+  hallWall: { zone: 'shared', label: 'Corridor walls', cur: ['INT. HALLWAY - WALLS / CEILING'], pre: ['INTERIOR_WALL_CEILING_FLOOR'] },
+  hallFloor: { zone: 'shared', label: 'Corridor floor', cur: ['INTERIOR HALLWAY FLOORS'], pre: ['INTERIOR_WALL_CEILING_FLOOR'] },
+  elevator: { zone: 'systems', label: 'Elevator', cur: ['ELEVATOR MAINTENANCE', 'ELEVATOR COSMETICS'], pre: ['ELEVATORS'] },
+  panels: { zone: 'systems', label: 'Electrical panels', cur: ['ELECTRICAL SERVICES / OUTLETS'], pre: [] },
+  ventilation: { zone: 'systems', label: 'Air-handling unit', cur: ['COMMON AREA VENTILATION'], pre: [] },
+  lighting: { zone: 'systems', label: 'Ceiling lights', cur: ['INT. LOBBY / HALLWAY LIGHTING'], pre: ['INTERIOR_LIGHTING_LEVELS'] },
+  parking: { zone: 'grounds', label: 'Parking bays', cur: ['PARKING AREAS'], pre: ['PARKING_AREA'] },
+  waste: { zone: 'grounds', label: 'Waste carts', cur: ['GARBAGE/COMPACTOR ROOM', 'INT. RECEPTACLE STORAGE AREA'], pre: ['GARBAGE_BIN_STORAGE_AREA'] },
+  walls: { zone: 'exterior', label: 'Outside walls', cur: ['BUILDING EXTERIOR'], pre: ['EXTERIOR_CLADDING', 'WATER_PEN_EXT_BLDG_ELEMENTS'] },
+  windows: { zone: 'exterior', label: 'Windows', cur: ['WINDOWS'], pre: ['ENTRANCE_DOORS_WINDOWS'] },
+  doors: { zone: 'exterior', label: 'Exterior doors', cur: ['EXTERIOR DOORS'], pre: ['ENTRANCE_DOORS_WINDOWS'] },
+  guards: { zone: 'exterior', label: 'Balcony guards', cur: ['BALCONY GUARDS'], pre: ['BALCONY_GUARDS'] },
+};
+// the objects an item colours
+export const spotsOf = (col) => Object.keys(ITEM_SPOTS).filter((k) => ITEM_SPOTS[k].cur.includes(col) || ITEM_SPOTS[k].pre.includes(col));
 // The order categories are listed in, on every screen: the façade, the rooms top to bottom, then the records.
 export const ZONE_ORDER = ['exterior', 'shared', 'systems', 'grounds', 'records'];
 export const zoneByKey = new Map(XRAY_ZONES.map((z) => [z.key, z]));

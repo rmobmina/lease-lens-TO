@@ -6,7 +6,7 @@
 // The scene is ../xray/scene.js (Three.js, lazy-loaded); data work is ../xray-model.js.
 
 import { itemLabel, itemProblemRates, inspectionAge, ageText, staleNote } from '../model.js';
-import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass } from '../xray-model.js';
+import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass, scaleFor, ITEM_SPOTS } from '../xray-model.js';
 import { pct, fmt, esc, titleCase, formatDate, cssVar, signed } from '../ui.js';
 import { renderTimeline } from './xray-timeline.js';
 import { reducedMotion } from '../motion.js';
@@ -92,7 +92,7 @@ export function renderXray(ctx, M, xs) {
   renderZoneList(profile, xs);
   renderPanel(profile, xs, M, prevSame);
   renderFinding(profile, xs);
-  renderLegend(xs);
+  renderLegend(xs, profile.era);
   const entry = massing.get(rsn);
   if (!entry) {
     loadMassing(rsn)
@@ -260,10 +260,10 @@ function showItems(on) {
   });
 }
 
-// A record tile on the model was chosen: open the records list at that item.
-function openItem(col) {
+// A rating tile on the model was chosen: open that category's item list at the item.
+function openItem(col, zone = 'records') {
   if (!lastCtx) return;
-  Object.assign(lastCtx.xs, { zone: 'records', mode: 'focus', items: true });
+  Object.assign(lastCtx.xs, { zone, mode: 'focus', items: true });
   rerender();
   requestAnimationFrame(() => {
     const el = document.querySelector(`#xr-panel [data-col="${CSS.escape(col)}"]`);
@@ -367,8 +367,8 @@ function renderPanel(profile, xs, M, prevSame) {
     ${blank.length ? `<p class="card-sub">Not recorded (blank)</p><p class="xr-na">${blank.map(name).join(' · ')}</p>` : ''}
     <p class="xr-scale">Rated ${S.min}–${S.max}, where ${S.max} is the top mark; ${esc(S.text.replace(' on the', ' (on the').replace(' scale', ' scale)'))} counts as rated poorly.</p>`;
   $('xr-items-back').addEventListener('click', () => showItems(false));
-  // the records list and the tile sheet point at each other
-  if (z.key === 'records') box.querySelectorAll('[data-col]').forEach((el) => {
+  // the item list and the tiles on the model point at each other
+  box.querySelectorAll('[data-col]').forEach((el) => {
     const on = () => scene3d?.api?.hoverItem(el.dataset.col), off = () => scene3d?.api?.hoverItem(null);
     el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off);
     el.addEventListener('focusin', on); el.addEventListener('focusout', off);
@@ -377,20 +377,23 @@ function renderPanel(profile, xs, M, prevSame) {
 
 // where each category appears in the cutaway model (illustrative spaces, not real locations)
 const PLACE = {
-  exterior: 'the whole façade and roof, outlined',
-  shared: 'an illustrative corridor with unit doors and a stair',
-  systems: 'an illustrative services room: elevator shaft, air handling, electrical panels and pipes',
-  grounds: 'illustrative ground-level parking and a waste room',
+  exterior: 'the whole façade and roof, outlined; its windows, walls, doors and balcony guards take their ratings’ colours',
+  shared: 'an illustrative corridor with unit doors and a stair; objects that stand for an item take its rating’s colour',
+  systems: 'an illustrative services room: elevator shaft, air handling, electrical panels and pipes; objects that stand for an item take its rating’s colour',
+  grounds: 'illustrative ground-level parking and a waste room; objects that stand for an item take its rating’s colour',
   records: 'an abstract inspection sheet beside the building, tinted by the category’s status, with one tile per record item showing its rating; paperwork has no place in the building',
 };
 
 // ---- legend: one compact key for the model's colours --------------------------------------------------
 const LEGEND = { ok: 'None', some: 'Some', high: 'Concentrated', none: 'Not evaluated' };
-function renderLegend(xs) {
-  // with Records chosen, the sheet's tiles also need a key: each shows its item's rating, highest to lowest
-  const tiles = xs?.zone === 'records' && xs.mode !== 'exterior'
-    ? `<span class="key xr-tile-key"><span class="xr-legend-sep" aria-hidden="true"></span>Tiles, rated${['top', 'mid', 'low', 'lowest'].map((c, i) =>
-      `<span class="xr-tile-chip r-${c}" aria-hidden="true">${3 - i}</span>`).join('')}<span class="visually-hidden"> 3, 2, 1 or 0; 0 or 1 counts as poor</span></span>`
+function renderLegend(xs, era) {
+  // objects in the model (and the records tiles) take their item's rating colour: a key for the scale shown
+  const shown = xs && (xs.mode !== 'exterior' || xs.zone === 'exterior' || xs.zone === 'records');
+  const S = era === 'pre' ? { vals: [5, 4, 3, 2, 1], poor: '1 or 2' } : { vals: [3, 2, 1, 0], poor: '0 or 1' };
+  const cls = { p3: 'top', p2: 'mid', p1: 'low', p0: 'lowest' };
+  const tiles = shown
+    ? `<span class="key xr-tile-key"><span class="xr-legend-sep" aria-hidden="true"></span>Objects, rated${S.vals.map((v) =>
+      `<span class="xr-tile-chip r-${cls[ratingClass(v, scaleFor(era))]}" aria-hidden="true">${v}</span>`).join('')}<span class="visually-hidden"> ${S.vals.join(', ')}; ${S.poor} counts as poor</span></span>`
     : '';
   $('xr-legend').innerHTML = `<span class="xr-legend-lead">Poor ratings</span>` + ['ok', 'some', 'high', 'none'].map((k) =>
     `<span class="key"><span class="xr-swatch s-${k}" aria-hidden="true"></span>${LEGEND[k]}<span class="visually-hidden"> (${STATUS[k].label})</span></span>`).join('') + tiles;
@@ -471,10 +474,27 @@ function recordItems(profile) {
   const z = profile.zones.find((d) => d.key === 'records');
   // the same order as the list beside it (lowest rating first, then by name), so the sheet reads like the list
   const order = [...z.items].sort((a, b) => (a.rating ?? 99) - (b.rating ?? 99) || itemLabel(a.col).localeCompare(itemLabel(b.col)));
-  return order.map((i) => ({
-    col: i.col, cls: i.status === 'rated' ? ratingClass(i.rating, profile.scale) : 'na', label: esc(itemLabel(i.col)),
+  return order.map((i) => tileItem(i, profile));
+}
+function tileItem(i, profile) {
+  return {
+    col: i.col, cls: i.status === 'rated' ? ratingClass(i.rating, profile.scale) : 'na', num: i.status === 'rated' ? i.rating : null, label: esc(itemLabel(i.col)),
     text: i.status === 'rated' ? `Rated ${i.rating} of ${profile.scale.max}` : i.status === 'na' ? 'Not applicable' : 'Not recorded',
-  }));
+  };
+}
+// The objects in the model that stand for inspection items, each coloured by its lowest-rated item.
+// An object whose items were all N/A or left blank has no rating to show: it is grey ('none').
+function spotColours(profile) {
+  const byCol = new Map(profile.zones.flatMap((z) => z.items.map((i) => [i.col, i])));
+  const out = {};
+  for (const [key, sp] of Object.entries(ITEM_SPOTS)) {
+    const items = (sp[profile.era] ?? []).map((c) => byCol.get(c)).filter(Boolean);
+    if (!items.length) continue;                       // the scoring system has no such item
+    const rated = items.filter((i) => i.status === 'rated');
+    const cls = rated.length ? ratingClass(Math.min(...rated.map((i) => i.rating)), profile.scale) : 'none';
+    out[key] = { zone: sp.zone, label: sp.label, cls, items: items.map((i) => tileItem(i, profile)) };
+  }
+  return out;
 }
 
 function renderStage(profile, xs, entry) {
@@ -516,8 +536,8 @@ function renderStage(profile, xs, entry) {
         reducedMotion,
         onSelect: (zone) => selectZone(zone),
         onHover: (zone) => document.querySelectorAll('.xr-zone').forEach((b) => b.classList.toggle('is-hover', b.dataset.zone === zone)),
-        onItem: (col) => openItem(col),
-        onItemHover: (col) => document.querySelectorAll('#xr-panel [data-col]').forEach((el) => el.classList.toggle('is-hover', el.dataset.col === col)),
+        onItem: (col, zone) => openItem(col, zone),
+        onItemHover: (col) => { const cols = [].concat(col ?? []); document.querySelectorAll('#xr-panel [data-col]').forEach((el) => el.classList.toggle('is-hover', cols.includes(el.dataset.col))); },
         onContextLost: () => { disposeXray(); scene3d = { failed: true }; rerender(); },
       });
       scene3d.loading = false;
@@ -540,6 +560,7 @@ function renderStage(profile, xs, entry) {
   if (scene3d.key !== entry) {
     scene3d.key = entry;
     scene3d.recKey = null;
+    scene3d.spotKey = null;
     try { api.setBuilding(entry); } catch (err) {
       // never leave a blank stage: fall back to the 2D diagram
       console.error(err);
@@ -552,6 +573,9 @@ function renderStage(profile, xs, entry) {
   const items = recordItems(profile);
   const rk = items.map((i) => `${i.col}:${i.text}`).join();
   if (scene3d.recKey !== rk) { scene3d.recKey = rk; api.setRecords(items); }
+  const spots = spotColours(profile);
+  const sk = JSON.stringify(spots);
+  if (scene3d.spotKey !== sk) { scene3d.spotKey = sk; api.setSpots(spots); }
   api.setSelected(xs.zone);
   api.setMode(xs.mode);
 }
@@ -756,7 +780,7 @@ function renderMethod() {
     ${here ? `<p><b>This building:</b> ${here}</p>` : ''}`)}
   ${sec('Illustrative interiors', `<p>Exterior geometry is based on available building data. Interior spaces are illustrative and do not represent the actual floor plan.</p>
     <p><b>Cutaway</b> opens one corner of the building at street level, a box a few storeys high, and keeps the rest of the sourced massing solid. Inside is the same short stack of generic rooms for every building: ground-level parking and a waste room, a services room (elevator shaft, air handling, electrical panels, pipes) and a corridor with unit doors and a stair. Only their size follows the real wing; the slabs around them follow the real outline. While you orbit, the opening moves to the street corner facing you.</p>
-    <p><b>Focus</b> outlines one category's room and dims the others. Each room's floor carries a light tint of the category's status. Safety and records has no room: it is a board beside the building, tinted by the same status, with one tile per record item showing the rating inspectors gave it (3, 2, 1 or 0). The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
+    <p><b>Focus</b> outlines one category's room and dims the others. Each room's floor carries a light tint of the category's status. Objects that match an inspection item take the colour of that item's actual rating, from blue (highest) to red (lowest): the stair and handrail, the corridor walls and floor, the elevator, the electrical panels, the air-handling unit, the lights, the parking bays and the waste carts, and, when the exterior is chosen, the windows, outside walls, doors and balcony guards. An object that stands for several items takes the lowest rating among them; one whose items were not applicable or not recorded is grey. Hover over one for its items and ratings, or select it to find them in the list. The colour is the rating, not a picture of the object's condition, and items with no matching object stay in the list only. Safety and records has no room: it is a board beside the building, tinted by the same status, with one tile per record item. The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
     <p><b>Colour shows categories, not locations.</b> A tinted part means inspectors rated items in that category poorly. It doesn't mean that part of the real building is damaged, and the records tiles beside the building are an abstract layer: paperwork has no place in the building. Category status is not a certified safety-risk score.</p>`)}
   ${sec('Inspection categories', `<p>LeaseLens groups the City's inspection items into five categories. The grouping is ours, based on the item names; the City publishes the items, not the groups.</p>
     <p><b>Category status.</b> Share rated poorly = poorly rated items ÷ applicable (rated) items in the category. <i>No poor ratings</i>: none. <i>Some poor ratings</i>: at least one. <i>Concentrated</i>: at least ${CONCENTRATED.minPoor} items and at least ${CONCENTRATED.minShare * 100}% of applicable items, both required because the exterior category has only four items. <i>Not evaluated</i>: no applicable items. Missing data is never shown as a pass.</p>
