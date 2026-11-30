@@ -92,7 +92,7 @@ export function renderXray(ctx, M, xs) {
   renderZoneList(profile, xs);
   renderPanel(profile, xs, M, prevSame);
   renderFinding(profile, xs);
-  renderLegend();
+  renderLegend(xs);
   const entry = massing.get(rsn);
   if (!entry) {
     loadMassing(rsn)
@@ -377,18 +377,23 @@ function renderPanel(profile, xs, M, prevSame) {
 
 // where each category appears in the cutaway model (illustrative spaces, not real locations)
 const PLACE = {
-  exterior: 'the whole façade and roof, outlined in blue',
+  exterior: 'the whole façade and roof, outlined',
   shared: 'an illustrative corridor with unit doors and a stair',
   systems: 'an illustrative services room: elevator shaft, air handling, electrical panels and pipes',
   grounds: 'illustrative ground-level parking and a waste room',
-  records: 'an abstract inspection sheet beside the building, one tile per record item; paperwork has no place in the building',
+  records: 'an abstract inspection sheet beside the building, tinted by the category’s status, with one tile per record item showing its rating; paperwork has no place in the building',
 };
 
 // ---- legend: one compact key for the model's colours --------------------------------------------------
 const LEGEND = { ok: 'None', some: 'Some', high: 'Concentrated', none: 'Not evaluated' };
-function renderLegend() {
+function renderLegend(xs) {
+  // with Records chosen, the sheet's tiles also need a key: each shows its item's rating, highest to lowest
+  const tiles = xs?.zone === 'records' && xs.mode !== 'exterior'
+    ? `<span class="key xr-tile-key"><span class="xr-legend-sep" aria-hidden="true"></span>Tiles, rated${['top', 'mid', 'low', 'lowest'].map((c, i) =>
+      `<span class="xr-tile-chip r-${c}" aria-hidden="true">${3 - i}</span>`).join('')}<span class="visually-hidden"> 3, 2, 1 or 0; 0 or 1 counts as poor</span></span>`
+    : '';
   $('xr-legend').innerHTML = `<span class="xr-legend-lead">Poor ratings</span>` + ['ok', 'some', 'high', 'none'].map((k) =>
-    `<span class="key"><span class="xr-swatch s-${k}" aria-hidden="true"></span>${LEGEND[k]}<span class="visually-hidden"> (${STATUS[k].label})</span></span>`).join('');
+    `<span class="key"><span class="xr-swatch s-${k}" aria-hidden="true"></span>${LEGEND[k]}<span class="visually-hidden"> (${STATUS[k].label})</span></span>`).join('') + tiles;
 }
 
 // ---- top bar (shown in the guided story, where the page header is hidden) + provenance ------------------
@@ -443,6 +448,7 @@ function readPalette() {
     accent: c('--select'), sky: c('--xr-sky'), ground: c('--xr-ground'), outline: c('--xr-outline'),
     overlay: { none: c('--xr-none'), ok: c('--xr-ov-ok'), some: c('--xr-some'), high: c('--xr-high') },
     rating: { p3: c('--fp-3'), p2: c('--fp-2'), p1: c('--fp-1'), p0: c('--fp-0'), na: c('--xr-none'), none: c('--xr-none') },
+    ratingInk: { p3: c('--fp-on-top'), p2: c('--fp-on-mid'), p1: c('--fp-on-low'), p0: c('--fp-on-low') },
     mat: Object.fromEntries(names.map((n) => [n, c(`--xr-${kebab(n)}`)])),
   };
 }
@@ -750,7 +756,7 @@ function renderMethod() {
     ${here ? `<p><b>This building:</b> ${here}</p>` : ''}`)}
   ${sec('Illustrative interiors', `<p>Exterior geometry is based on available building data. Interior spaces are illustrative and do not represent the actual floor plan.</p>
     <p><b>Cutaway</b> opens one corner of the building at street level, a box a few storeys high, and keeps the rest of the sourced massing solid. Inside is the same short stack of generic rooms for every building: ground-level parking and a waste room, a services room (elevator shaft, air handling, electrical panels, pipes) and a corridor with unit doors and a stair. Only their size follows the real wing; the slabs around them follow the real outline. While you orbit, the opening moves to the street corner facing you.</p>
-    <p><b>Focus</b> outlines one category's room in blue and dims the others. Each room's floor carries a light tint of the category's status. The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
+    <p><b>Focus</b> outlines one category's room and dims the others. Each room's floor carries a light tint of the category's status. Safety and records has no room: it is a board beside the building, tinted by the same status, with one tile per record item showing the rating inspectors gave it (3, 2, 1 or 0). The rooms show the kind of space inspectors look at, never where a problem is: nothing in them is drawn damaged, and results are never assigned to a floor, unit or room.</p>
     <p><b>Colour shows categories, not locations.</b> A tinted part means inspectors rated items in that category poorly. It doesn't mean that part of the real building is damaged, and the records tiles beside the building are an abstract layer: paperwork has no place in the building. Category status is not a certified safety-risk score.</p>`)}
   ${sec('Inspection categories', `<p>LeaseLens groups the City's inspection items into five categories. The grouping is ours, based on the item names; the City publishes the items, not the groups.</p>
     <p><b>Category status.</b> Share rated poorly = poorly rated items ÷ applicable (rated) items in the category. <i>No poor ratings</i>: none. <i>Some poor ratings</i>: at least one. <i>Concentrated</i>: at least ${CONCENTRATED.minPoor} items and at least ${CONCENTRATED.minShare * 100}% of applicable items, both required because the exterior category has only four items. <i>Not evaluated</i>: no applicable items. Missing data is never shown as a pass.</p>

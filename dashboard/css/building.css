@@ -144,6 +144,15 @@ body:not(.is-story) .xr-view > .xr-wrap[hidden] { display: none; }
 .s-some.xr-swatch { background: var(--xr-some); }
 .s-high.xr-swatch { background: var(--xr-high); }
 .s-none.xr-swatch { background: repeating-linear-gradient(135deg, var(--xr-none) 0 2px, transparent 2px 5px); }
+/* the records sheet's tiles: each item's rating, as the number on its rating colour */
+.xr-tile-key { gap: 3px; }
+.xr-legend-sep { width: 1px; height: 14px; margin-right: var(--space-2); background: var(--border-color); }
+.xr-tile-chip { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 3px; font-size: calc(10px * var(--text-scale)); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.xr-tile-chip:first-of-type { margin-left: 3px; }
+.xr-tile-chip.r-top { background: var(--fp-3); color: var(--fp-on-top); }
+.xr-tile-chip.r-mid { background: var(--fp-2); color: var(--fp-on-mid); }
+.xr-tile-chip.r-low { background: var(--fp-1); color: var(--fp-on-low); }
+.xr-tile-chip.r-lowest { background: var(--fp-0); color: var(--fp-on-low); }
 
 /* ---- the inspection explorer (side panel) ---------------------------------------------------------------------- */
 .xr-side { display: flex; flex-direction: column; overflow: hidden; }
