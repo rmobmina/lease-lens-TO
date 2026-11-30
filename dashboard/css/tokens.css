@@ -80,7 +80,7 @@ Charts never rely on red vs blue alone (position, size,
 
   /* Building X-Ray: category status (neutral / light red / red / grey + hatch) and model materials */
   --xr-ok: #D9D9D9; --xr-some: #F09A92; --xr-high: var(--civic-red-ink); --xr-none: #B3B7BD;
-  --xr-sky: #F2F5FA; --xr-ground: #D9DCE2; --xr-outline: #3F4652; --xr-ov-ok: #9FB0D6;
+  --xr-sky: #F2F5FA; --xr-ground: #D9DCE2; --xr-outline: #3F4652; --xr-ov-ok: var(--fp-3); /* no poor ratings: the rating blue, as on the objects */
   --xr-facade: #F1F0EC; --xr-glass: #4F5D78; --xr-band: #DAD7D0; --xr-roof: #A9A8A4; --xr-roof-edge: #C7C5C0; --xr-parapet: #E3E1DC; --xr-penthouse: #DCDAD5;
   --xr-floor: #D2C6B2; --xr-slab-edge: #5E5C57; --xr-concrete: #BDBBB6; --xr-partition: #FAF9F6; --xr-poche: #4A4A4A; --xr-wall-inside: #D8D3CA;
   --xr-equipment: #9BA2AB; --xr-equipment-dark: #5D646D; --xr-cab: #6B727B; --xr-car: #8B929A; --xr-car-glass: #4A5560; --xr-paint: #FBFAF7;
@@ -212,7 +212,7 @@ Charts never rely on red vs blue alone (position, size,
     --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
     --fp-3: #8FB1FF; --fp-2: #3B5A9C; --fp-1: #C4463F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --fp-on-top: #071330; --fp-on-mid: #EEF2FA; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
     --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
-    --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
+    --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: var(--fp-3);
     --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;
     --xr-floor: #8C8273; --xr-slab-edge: #4A4843; --xr-concrete: #77746E; --xr-partition: #C2BDB3; --xr-poche: #1F1E1B; --xr-wall-inside: #6F6A61;
     --xr-equipment: #7C838B; --xr-equipment-dark: #3D434A; --xr-cab: #4F565E; --xr-car: #646B73; --xr-car-glass: #2A323A; --xr-paint: #C8C5BE;
@@ -238,7 +238,7 @@ Charts never rely on red vs blue alone (position, size,
   --low-10: #FF6B6B; --low-25: #A04A4A; --dot: #6A7A99; --up: #8FB1FF; --down: #FF6B6B; --flat: #4D5E82; --chart-neutral: #3E5079;
   --fp-3: #8FB1FF; --fp-2: #3B5A9C; --fp-1: #C4463F; --fp-0: #FF9C92; --fp-on-low: #0F131B; --fp-on-top: #071330; --fp-on-mid: #EEF2FA; --cmp-a: #EEF2FA; --cmp-b: #94A2BC; --cmp-a-ink: #EEF2FA; --cmp-b-ink: #B4C0D8; --cmp-a-soft: #16264A; --cmp-b-soft: #1A2546; --cmp-on: #071330;
   --xr-ok: #4B505A; --xr-some: #B8605A; --xr-high: #FF6B6B; --xr-none: #5D626B;
-  --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: #6E80AE;
+  --xr-sky: #0A1734; --xr-ground: #16244A; --xr-outline: #C9CED5; --xr-ov-ok: var(--fp-3);
   --xr-facade: #B9B6AF; --xr-glass: #2B3446; --xr-band: #9A978F; --xr-roof: #5F5D59; --xr-roof-edge: #77746E; --xr-parapet: #A7A49D; --xr-penthouse: #A19E97;
   --xr-floor: #8C8273; --xr-slab-edge: #4A4843; --xr-concrete: #77746E; --xr-partition: #C2BDB3; --xr-poche: #1F1E1B; --xr-wall-inside: #6F6A61;
   --xr-equipment: #7C838B; --xr-equipment-dark: #3D434A; --xr-cab: #4F565E; --xr-car: #646B73; --xr-car-glass: #2A323A; --xr-paint: #C8C5BE;

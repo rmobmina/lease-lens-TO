@@ -6,7 +6,7 @@ import { loadData, rawRows } from './load-data.mjs';
 import { PERIODS, EXCLUDED_FLAGS, latestPerBuilding } from '../dashboard/js/model.js';
 import {
   XRAY_ZONES, CONCENTRATED, zoneStatus, scaleFor, mappingGaps, zoneProfile, buildingEvaluations,
-  timelinePoints, timelineSegments, trendSummary, zoneDifferences, findMatches,
+  timelinePoints, timelineSegments, trendSummary, zoneDifferences, findMatches, ITEM_SPOTS, spotsOf,
 } from '../dashboard/js/xray-model.js';
 
 let data, usable, latestCur, byRsn;
@@ -33,6 +33,20 @@ test('every item column of both files is mapped to exactly one zone', () => {
   }
   assert.equal(data.cats.cur.length, 50);
   assert.equal(data.cats.pre.length, 20);
+});
+
+test('each coloured object in the model stands for real items of its own category', () => {
+  for (const era of ['cur', 'pre']) {
+    for (const [key, sp] of Object.entries(ITEM_SPOTS)) {
+      const zone = XRAY_ZONES.find((z) => z.key === sp.zone);
+      for (const col of sp[era]) {
+        assert.ok(zone.items[era].includes(col), `${era} ${key}: ${col} is not a ${sp.zone} item`);
+        assert.ok(spotsOf(col).includes(key));
+      }
+    }
+  }
+  assert.deepEqual(spotsOf('PEST CONTROL LOG'), []);   // records keep their board
+  assert.deepEqual(spotsOf('ENTRANCE_DOORS_WINDOWS'), ['windows', 'doors']);
 });
 
 test('no heating or plumbing items exist, so none are invented', () => {
