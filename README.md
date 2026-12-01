@@ -169,18 +169,6 @@ LeaseLens is a plain website: HTML, CSS and JavaScript files with no build step.
 4. **Open <http://localhost:8000/dashboard/>** in your browser.
 5. **To stop the server,** go back to the terminal and press `Ctrl + C`.
 
-There is **no build step and no data preparation**. The files in `dashboard/`, `shared/` and `data/` are the production site exactly as Vercel serves it; `vercel.json` only sends `/` to `/dashboard/`. The processed data in `dashboard/data/` is committed, so you don't need to rebuild it. To rebuild it anyway, see [Raw inputs](DATA_DICTIONARY.md#raw-inputs-and-rebuilding-the-data) in the data dictionary.
-
-### Run the checks
-
-You need **Node.js 18 or newer** (check with `node --version`).
-
-```sh
-npm install        # installs d3, the only dependency, used by the tests
-npm test           # 116 tests, run against the real data
-npm run check      # checks that every JavaScript file parses
-```
-
 ## Libraries used
 
 ### Loaded by the website
