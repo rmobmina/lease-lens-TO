@@ -1,5 +1,4 @@
-// Loads the real RentSafeTO CSVs through the SAME loader the website uses (shared/js/data.js),
-// so the tests check exactly the records the pages draw. No demo data.
+// Loads the real CSVs through the website's own loader, so the tests check exactly what the pages draw.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,6 +8,7 @@ import * as d3 from 'd3';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 let cache;
+// Loads and caches the full data set.
 export async function loadData() {
   if (cache) return cache;
   globalThis.window = globalThis;

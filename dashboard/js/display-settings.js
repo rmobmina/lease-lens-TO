@@ -1,16 +1,4 @@
-// Display settings: theme, text size, contrast, typeface and motion, in one panel behind the header's
-// "Display" button. Each setting is an attribute on <html> that tokens.css (and motion.js) read, so every
-// page, chart, the map and the X-Ray follow it from the same place:
-//
-//   data-theme     light | dark          (absent: follow the system)
-//   data-text      115 | 130             (absent: 100%; scales every --text-* and --chart-* size)
-//   data-contrast  high                  (stronger text, borders, gridlines and chart greys; links underlined)
-//   data-font      legible               (Atkinson Hyperlegible, loaded only when chosen)
-//   data-motion    reduce                (absent: follow the system; motion.js and the CSS both honour it)
-//
-// Saved per browser under one key. index.html applies the saved values before the first paint (the same
-// rules as apply() below, kept short there), so a reload never flashes the defaults. Works with storage
-// blocked: the choices then last until the page is closed.
+// Display settings stored per browser and applied as data-theme, data-text, data-contrast, data-font and data-motion on <html>.
 
 export const KEY = 'lease-lens-display';
 const LEGACY_THEME_KEY = 'lease-lens-theme';
@@ -48,6 +36,7 @@ export function save(s) {
 
 // Apply display settings to the page's root element.
 export function apply(s, root = document.documentElement) {
+  // Sets or removes one data attribute on <html>.
   const set = (name, v) => { if (v) root.dataset[name] = v; else delete root.dataset[name]; };
   set('theme', s.theme === 'system' ? null : s.theme);
   set('text', s.text === '100' ? null : s.text);

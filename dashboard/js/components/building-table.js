@@ -1,10 +1,4 @@
-// A sortable, filterable table of buildings in a dialog, used for the ward's full list (sections/building.js).
-//
-//   Every column heading sorts (click again to reverse); each shows ↕ until it is the sort, then ▲ or ▼.
-//   An address box filters.
-//   Each row has a ☆ Save button for the shortlist, and an inspection older than STALE_YEARS is tagged.
-//   Choosing an address closes the dialog and selects the building on the map.
-//   Escape closes only the dialog, never what is behind it (main.js skips key events already handled).
+// A sortable, filterable dialog listing a ward's buildings, with a Save button on each row.
 
 import { scoreBand, bandLabel, inspectionAge, ageText, STALE_YEARS } from '../model.js';
 import { esc, fmt, titleCase, formatDate } from '../ui.js';
@@ -30,20 +24,20 @@ export function sortBuildings(rows, { key, dir }) {
   });
 }
 
-// The ☆ / ★ toggle used in tables, the building card and the shortlist. `label` names the building for screen readers.
-// In tables it is the star alone (one per row); `{ text: true }` adds the word ("Save" / "Saved"), as on the building
-// card, where a bare star next to a bold heading was too easy to miss.
+// The Save star for one building, with the word "Save" added when `text` is set.
 export function saveButton(rsn, label, cls = 'save-btn', { text = false } = {}) {
   const on = Shortlist.has(rsn);
   return `<button type="button" class="${cls}${text ? ' has-text' : ''}" data-save="${rsn}" data-name="${esc(label)}" ${text ? 'data-text="1"' : ''} aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Save'} ${esc(label)} ${on ? 'from' : 'to'} your saved buildings" title="${on ? 'Saved (click to remove)' : 'Save this building'}"><span class="save-star" aria-hidden="true">${on ? '★' : '☆'}</span>${text ? `<span class="save-word" aria-hidden="true">${on ? 'Saved' : 'Save'}</span>` : ''}</button>`;
 }
 // Keeps every ☆ inside `root` in step with the shortlist; returns a function that stops listening.
 export function syncSaveButtons(root, onFull) {
+  // Updates every Save button inside this element to match the shortlist.
   const refresh = () => root.querySelectorAll('[data-save]').forEach((b) => {
     const tmp = document.createElement('div');
     tmp.innerHTML = saveButton(b.dataset.save, b.dataset.name, b.className.replace(' has-text', ''), { text: !!b.dataset.text });
     b.replaceWith(tmp.firstElementChild);
   });
+  // Saves or removes the building whose Save button was clicked.
   const onClick = (e) => {
     const b = e.target.closest('[data-save]');
     if (!b || !root.contains(b)) return;
@@ -99,6 +93,7 @@ export function openBuildingDialog(opts) {
   const body = dlg.querySelector('tbody');
   const count = dlg.querySelector(`#${id}-count`);
   let notice = '';
+  // Redraws the table rows for the current sort and filter.
   const draw = () => {
     table.dataset.sort = sortState.key;   // on phones, the sorted column stays visible (building.css)
     const needle = q.value.trim().toLowerCase();
@@ -141,6 +136,7 @@ export function openBuildingDialog(opts) {
     dlg.close();
     onSelect(b.dataset.rsn);
   });
+  // Closes the dialog.
   const close = () => dlg.close();
   dlg.querySelector('[data-close]').addEventListener('click', close);
   dlg.onclick = (e) => { if (e.target === dlg) close(); };

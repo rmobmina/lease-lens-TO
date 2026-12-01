@@ -1,14 +1,9 @@
-/* Layer B: the atlas. A light top bar, the map as the canvas, two thin rails of cards over it
-   (left: where you are, the selection, the legend; right: tools and one analysis layer) and the
-   "depth" layer that opens over the map for the X-Ray, the comparison and the text pages.
-   Flat surfaces, thin rules, no gradients; every colour comes from tokens.css. */
+/* The map view: header, the map, two rails of cards over it and the layer that opens over the map for deeper views. */
 
 body[data-layer="work"] { overflow: hidden; }
 .app { display: flex; flex-direction: column; height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h)); background: var(--surface-2); }
 
-/* ---- the one site header (every route) --------------------------------------------------------------
-   Same wordmark, height, navigation, active state and toggle on the homepage, the map and every page.
-   The address search only appears where there is a map to search. */
+/* The site header, the same on every route; the address search shows only where there is a map. */
 .site-bar { flex: none; height: var(--header-h); display: flex; align-items: center; gap: var(--space-5); padding: 0 var(--space-5);
   background: var(--surface); border-bottom: var(--border); position: relative; z-index: 1200; view-transition-name: site-bar; /* stays put while pages change */ }
 .wordmark { flex: none; font-family: var(--font-display); font-size: var(--text-xl); font-weight: var(--weight-bold); letter-spacing: var(--tracking-heading); color: var(--ink); text-decoration: none; line-height: 1; }
@@ -115,8 +110,7 @@ body.has-building .title-card { display: none; }
 /* the ward card's ranked preview: its heading ("Lowest scores" / "Highest scores") and the one switch on a line */
 .ward-rank-head { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-4); }
 .ward-rank-head .place-h3 { margin: 0; }
-/* the reverse-sort button: a 20 px icon centred in a 44 × 44 hit area; the negative margin keeps the heading row
-   compact, so the hit area overlaps the space around it rather than pushing the list down */
+/* The reverse-sort button: a 20 px icon in a 44 × 44 hit area that overlaps the space around it. */
 .ward-sort { position: relative; flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -8px -12px 0; padding: 0;
   background: none; border: 0; border-radius: var(--radius-sm); color: var(--accent); cursor: pointer; transition: background-color var(--dur-hover), color var(--dur-hover); }
 .ward-sort:hover { background: var(--accent-soft); color: var(--ink); }
@@ -152,9 +146,7 @@ body.has-building .title-card { display: none; }
 .ward-vs { display: grid; gap: var(--space-1); margin-top: var(--space-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .ward-vs-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 36px; align-items: center; gap: var(--space-2); }
 .ward-vs-k { color: var(--muted); }
-/* Short screens and large Display text: with the ward details open, the headline finding tightens up so the ranked
-   preview, the full-list link and the analysis actions fit (the preview itself also drops rows, building.js); if
-   they still don't, the card scrolls, so nothing is ever out of reach. */
+/* Short screens and large text: the ward details tighten so the preview and actions fit, else the card scrolls. */
 @media (max-height: 820px) and (min-width: 761px) {
   .place:has(.ward-more:not([hidden])) .ward-stat { margin-top: var(--space-2); }
   .place:has(.ward-more:not([hidden])) .stat-num { font-size: 32px; }
@@ -194,8 +186,7 @@ body.has-building .title-card { display: none; }
 .ward-vs-bar.is-low { background: var(--ch-0); }
 .ward-vs-bar.is-city { background: var(--ink-2); opacity: 0.55; }
 @keyframes bar-grow { from { transform: scaleX(0); } }
-/* compact card (History / Compare nearby): name, one score line and the actions; the chosen view
-   takes the details' room and the legend steps aside, so the panel never scrolls */
+/* Compact card (History, Compare nearby): the chosen view takes the details' room, so the panel never scrolls. */
 .place.is-compact .place-findings { display: none; }
 .place.is-compact .place-score { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); }
 .place.is-compact .score-num { font-size: 32px; }
@@ -231,8 +222,7 @@ body:has(.place.is-compact:not([hidden])) .legend-card, body:has(.ward-more:not(
 .tool[aria-expanded="true"], .tool.is-on { color: var(--accent); border-color: var(--accent); }
 .tool.is-on::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: var(--space-1); vertical-align: middle; }
 .pop-panel { width: min(310px, 100%); display: grid; gap: var(--space-3); flex: none; animation: rail-in-r 0.18s ease-out; }
-/* desktop: the layer and map-layer menus float over the rail as popovers, so opening one never pushes the
-   analysis panel down or squeezes its chart */
+/* Desktop: the layer menus float over the rail, so opening one never squeezes the analysis panel. */
 @media (min-width: 761px) {
   .rail-right > .pop-panel { position: absolute; top: calc(var(--control-h-sm) + var(--space-2)); right: 0; z-index: 20;
     max-height: calc(100% - var(--control-h-sm) - var(--space-2)); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--shadow-pop); }
@@ -425,10 +415,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h2[tabindex="-1"]:focus:not(:focus-
   .leaflet-clusters-pane, .leaflet-buildings-pane, .leaflet-wards-pane path { transition: none; }
 }
 
-/* ---- the analysis panel, fitted (desktop) --------------------------------------------------------------------
-   The panel fills the rail and never scrolls: header, the view's short intro and controls, then the chart, which
-   takes whatever height is left (the renderers read it: rows per page, rows per list, plot height), then the key
-   finding. "How to read this" opens a popover instead of growing the panel. */
+/* The analysis panel fills the rail without scrolling; the chart takes whatever height is left. */
 .info-link { font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer;
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .info-link:hover { text-decoration-thickness: 2px; }

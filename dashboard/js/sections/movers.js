@@ -1,8 +1,4 @@
-// Q5: Which buildings improved or declined the most between evaluations?
-// A ranked list built for the narrow analysis panel: each row is the address (shortened to the room it has,
-// in full on hover, focus and in its accessible name) over the two scores and the ward, then a bar for the size
-// of the change and the signed change. Rises and drops share one scale; direction is carried by the glyph
-// (▲ ▼), the sign and the group title as well as by colour.
+// Biggest changes: the buildings whose scores rose or fell most between evaluations, as a ranked list.
 
 import { biggestMovers } from '../model.js';
 import { setFinding, tip, fmt, pct, esc, titleCase, signed, svgIn, cssVar, legendKey, formatDate, empty } from '../ui.js';
@@ -34,8 +30,7 @@ export function renderMovers(ctx, state) {
   document.getElementById('movers-legend').hidden = true;
   if (!pairs.length) { empty(box, 'No re-inspections for this selection.'); setFinding('q5-takeaway', null); return; }
 
-  // How many rows: the top 5 of each list by default (up to 10 when only one direction is shown), never more
-  // than the panel's height holds. The group titles say how many are listed.
+  // Lists the top 5 of each direction (up to 10 when only one is shown), never more than fit.
   const dir = state.dir ?? 'both';
   const nGroups = dir === 'both' ? 2 : 1;
   const own = selected && pm.pairs.filter((p) => p.rsn === selected);
@@ -62,8 +57,7 @@ export function renderMovers(ctx, state) {
   const maxAbs = d3.max(groups.flatMap((g) => g.rows), (p) => Math.abs(p.delta));
   const x = d3.scaleLinear().domain([0, maxAbs]).nice().range([x0, width - valueW]);
 
-  // light gridlines and a points axis under the bars
-  // three ticks (0, the middle, the end) so the labels never meet in a narrow panel; the unit on the last one
+  // Light gridlines and three ticks, so labels never meet in a narrow panel.
   const [, xMax] = x.domain();
   const ticks = [0, xMax / 2, xMax];
   svg.append('g').attr('class', 'grid').attr('transform', `translate(0,${H - AXIS})`)
@@ -103,8 +97,7 @@ export function renderMovers(ctx, state) {
   }
   play(before, box);
 
-  // The finding adds what the list can't show (the list already names the biggest rise and drop): how rare
-  // swings this size are.
+  // The finding adds how rare swings of this size are.
   const big = pairs.filter((p) => Math.abs(p.delta) > 20).length;
   setFinding('q5-takeaway', {
     value: pct(big / pairs.length, 1),

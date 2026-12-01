@@ -1,8 +1,4 @@
-/* Layer A: the public homepage, a Toronto city atlas. The statement on the left, the architectural drawing of
-   downtown on the right, on a quiet ground with faint topographic contours, in navy type.
-   Colours come from the --home-* tokens (tokens.css), which hold up in the dark and high-contrast themes.
-   The header is shared with every route (atlas.css, .site-bar); only its homepage dress is here.
-   The drawing's box has a fixed size before anything loads, so nothing shifts when it arrives. */
+/* The homepage: the statement on the left and the drawing of downtown on the right, coloured by the --home-* tokens. */
 
 body[data-layer="home"] { background: var(--atlas-bg); }
 
@@ -16,11 +12,7 @@ body[data-layer="home"] .theme-toggle:hover, body[data-layer="home"] .theme-togg
 .home { position: relative; isolation: isolate; overflow-x: clip; min-height: calc(100vh - var(--header-h)); min-height: calc(100svh - var(--header-h));
   display: grid; grid-template-rows: minmax(0, 1fr); background: var(--hero-ground); color: var(--home-ink); }
 
-/* topographic contours ------------------------------------------------------------------------
-   Their own decorative layer (aria-hidden in the markup; pointer input passes through). The lines are an
-   alpha mask (assets/home/contours.svg: isolines of one smooth field, so nothing tiles) filled with the
-   contour colour. Further masks intersect with it: the lines show most in the open sky above the city and
-   over the lake, and fade almost to nothing behind the copy and the densest buildings. */
+/* Decorative contour lines: an alpha mask from assets/home/contours.svg, faded further by more masks. */
 .home-contours { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-color: var(--home-contour); opacity: var(--home-contour-strength);
   --fade-copy: radial-gradient(ellipse 38% 50% at 21% 52%, transparent 0 45%, #000 100%);
   --fade-city: radial-gradient(ellipse 24% 28% at 70% 47%, transparent 0 30%, #000 100%);
@@ -35,10 +27,7 @@ body[data-layer="home"] .theme-toggle:hover, body[data-layer="home"] .theme-togg
   -webkit-mask-composite: source-in, source-in;
           mask-composite: intersect; }
 
-/* hero ----------------------------------------------------------------------------------------
-   The copy takes about 40% of a wide screen and never more than its column; the drawing keeps the rest and
-   reaches a little under the copy, where its left edge fades out. Headline, paragraph and actions share one
-   left edge. Two deliberate lines on wide screens: "Your next home is / more than a score." */
+/* The hero: the copy takes about 40% of a wide screen and the drawing the rest. */
 .hero { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(var(--space-6), 4vw, var(--space-8)); min-height: 0; outline: none; }
 .hero-copy { align-self: center; padding: var(--space-6) 0 var(--space-6) clamp(var(--space-5), 4.4vw, var(--space-8)); max-width: 620px; position: relative; z-index: 2; }
 .hero-title { font-family: var(--font-display); font-weight: var(--weight-bold); font-size: var(--text-hero); line-height: 1.04;
@@ -58,8 +47,7 @@ body[data-layer="home"] .theme-toggle:hover, body[data-layer="home"] .theme-togg
           mask-image: linear-gradient(to right, transparent 0, #000 clamp(80px, 14%, 220px)); }
 .atlas-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; transition: opacity 0.4s; }
 .atlas-stage.is-live .atlas-fallback { opacity: 0; }
-/* scoped: the map's own .atlas-canvas (atlas.css, loaded later) is position: relative, which let this canvas hold
-   its first height and stop the homepage shrinking with the window */
+/* Scoped so the map's own .atlas-canvas rule can't stop the homepage canvas from shrinking with the window. */
 .atlas-stage > .atlas-canvas { position: absolute; inset: 0; display: block; }
 .atlas-label { position: absolute; z-index: 3; pointer-events: none; background: var(--surface); color: var(--ink); border: var(--border); border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2); font-size: var(--text-sm); white-space: nowrap; box-shadow: var(--shadow-pop); }

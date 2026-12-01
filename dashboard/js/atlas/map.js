@@ -1,17 +1,4 @@
-// Explore atlas: the Leaflet map with semantic zoom.
-//
-//   city      (zoom < 12)  ward choropleth: share of each ward's buildings in the citywide lowest 10%
-//   area      (12 – 14)    screen-space groups that nest between zoom levels and split/merge as you zoom;
-//                          size = buildings, red arc = share in the lowest 10%
-//   building  (≥ 14)       one mark per building (canvas), coloured and sized by citywide band
-//
-// Why Leaflet and not a WebGL map: the data are ~3,600 points and 25 polygons. Leaflet's canvas renderer
-// draws that in a few milliseconds, the clusters are a few dozen DOM markers after culling, and the
-// existing interactions, tiles and attribution stay as they were. A vector-tile stack would add a large
-// dependency without changing what the reader can see.
-//
-// Level changes use separate zoom-in / zoom-out thresholds (logic.js levelFor) and cross-fade panes;
-// the ward fill also fades continuously with zoom, so nothing flickers at a boundary.
+// The Explore map in Leaflet: ward colours when zoomed out, building groups in between, single buildings up close.
 
 import { levelFor, wardFillOpacity, clusterScreen, clusterDiameter, ZOOM } from './logic.js';
 import { animate, cancel as cancelMotion, cameraDuration, DUR, reducedMotion } from '../motion.js';
@@ -57,16 +44,14 @@ export function initMap(el, handlers) {
     const p = map.createPane(name);
     p.style.zIndex = z;
   }
-  // the stripes sit in their own pane above the wards and never take the pointer. (Re-stacking them within the ward
-  // pane on hover moved the hovered ward on every mouse event, so a real click never registered.)
+  // Stripes sit in their own pane that ignores the pointer, so hovering never re-stacks a ward and swallows clicks.
   map.getPane('hatch').style.pointerEvents = 'none';
   renderer = L.canvas({ pane: 'buildings', padding: 0.3 });
   bldLayer = L.layerGroup().addTo(map);
   clusterLayer = L.layerGroup().addTo(map);
   selLayer = L.layerGroup().addTo(map);
 
-  // Leaflet's own window-resize handling runs while the map is hidden (homepage, deeper levels), where its
-  // size is zero and keeping the view inside BOUNDS yields NaN. Follow the box itself and skip zero sizes.
+  // Leaflet's resize handling breaks while the map is hidden (size zero), so follow the box and skip zero sizes.
   if ('ResizeObserver' in window) {
     new ResizeObserver(([e]) => { if (e.contentRect.width > 0 && e.contentRect.height > 0) map.invalidateSize({ pan: false }); }).observe(el);
   }
@@ -111,8 +96,7 @@ export function getView() {
   return { center: [c.lat, c.lng], zoom: map.getZoom() };
 }
 
-// ---- data ---------------------------------------------------------------------------------------------
-// d: { pm, ward, selected, show, ch (wardChoropleth), footprint (lat/lng rings or null) }
+// Redraws the map from the current state: system, ward, selection, filter, ward colours and footprint.
 export function update(d) {
   const prev = D;
   D = d;
@@ -304,14 +288,7 @@ export function buildingsInView() {
   return D.pm.latest.filter((r) => r.lat != null && b.contains([r.lat, r.lon]) && shownBand(scoreBand(r.score, D.pm), D.show) && (!D.ward || r.ward === D.ward));
 }
 
-// ---- clusters (DOM markers, culled to the view) ---------------------------------------------------------------
-// Groups nest between zoom levels (logic.js clusterScreen), so the animation can be spatially honest:
-//   zoom in   each new group grows out of the spot where the group containing it was
-//   zoom out  the old groups slide into the group that now contains them and fade
-//   pan       no animation
-// Only short on-screen moves are animated (never a trajectory across the city). The animation is one
-// cancellable loop (motion.js); if the user zooms again mid-way, the next draw starts from where the
-// groups visibly are, not from where they were heading.
+// Groups animate only over short on-screen moves, in one cancellable loop that restarts from where groups visibly are.
 const MAX_TRAVEL = 320; // px
 
 // The building groups for a zoom level (cached per scoring system, filter and half-zoom step).
@@ -389,6 +366,7 @@ function drawClusters({ incremental = false } = {}) {
   const view = map.getBounds().pad(0.15);
   const dir = prev && prev.level === 'area' ? Math.sign(Math.round((z - prev.zoom) * 2)) : 0; // +1 in, −1 out, 0 pan
   const items = [];
+  // The on-screen offset between a group's old and new position, or null when it is new.
   const offset = (from, to) => {
     if (!from) return null;
     const v = map.latLngToLayerPoint(from).subtract(map.latLngToLayerPoint(to));
@@ -420,6 +398,7 @@ function drawClusters({ incremental = false } = {}) {
   drawn = { zoom: z, level, items, data: `${D.pm.era}|${D.show}|${D.ward}` };
   const moving = items.filter((it) => it.el && (it.from || it.fade));
   if (!moving.length) return;
+  // Draws one animation frame of the moving groups.
   const paint = (e) => {
     for (const it of moving) {
       const k = 1 - e;
@@ -449,8 +428,7 @@ function zoomIntoCluster(c) {
   flyTo([c.lat, c.lon], c.n === 1 ? Math.max(target, ZOOM.building) : target);
 }
 
-// ---- selection: ring, footprint and one label ------------------------------------------------------------------
-// Compare mode adds its two choices: each building ringed and labelled with its letter (A, B), its address and score.
+// Draws the compare-mode picks: each building ringed and labelled with its letter, address and score.
 function drawPicks() {
   const accent = cssVar('--select'), z = map.getZoom();
   for (const { rec, label } of D?.picks ?? []) {
@@ -486,8 +464,7 @@ function drawSelection() {
   }
 }
 
-// ---- camera -------------------------------------------------------------------------------------------------------
-// The left rail and the analysis drawer cover part of the map; frame things in the space that is left.
+// The map edges covered by the side rail and the analysis drawer, so framing uses the space that is left.
 function insets() {
   const i = H.insets?.() ?? { left: 0, right: 0, top: 0, bottom: 0 };
   return { paddingTopLeft: [i.left + 24, i.top + 24], paddingBottomRight: [i.right + 24, i.bottom + 24], ...i };
@@ -495,8 +472,7 @@ function insets() {
 // Leaflet animation options, or none under reduced motion.
 const motion = (o = {}) => (reduced() ? { animate: false } : { animate: true, duration: 0.6, ...o });
 
-// Camera flights: Leaflet's flyTo. A new flight (or any drag, wheel or pinch) replaces the current one
-// from wherever the camera is, so the user can always change their mind mid-flight.
+// Flies the camera to a point; any new flight or gesture replaces it from where the camera is.
 function flyTo(latlng, zoom, duration) {
   const i = insets();
   const off = L.point((i.left - i.right) / 2, (i.top - i.bottom) / 2);
@@ -524,8 +500,7 @@ export function showWard(ward, { city = false, duration } = {}) {
   if (!b) return;
   const i = insets();
   const fit = map.getBoundsZoom(b, false, L.point(i.left + i.right + 48, i.top + i.bottom + 48));
-  // Normally land just inside the cluster level so the ward's buildings start to separate; with
-  // city: true, stay on the ward map and centre the ward among its neighbours (the guided story).
+  // Lands just inside the cluster level, or with `city` stays on the ward map with the ward centred (the story).
   const z = city ? Math.min(fit, ZOOM.areaOut - 0.5) : Math.max(ZOOM.areaIn, Math.min(fit, 13.5));
   flyTo(b.getCenter(), z, duration);
 }

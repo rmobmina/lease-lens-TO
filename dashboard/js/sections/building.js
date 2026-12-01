@@ -1,12 +1,4 @@
-// Place panel: the compact, dismissible card beside the map for what is selected.
-//   Building → one card: Toronto › ward breadcrumb (filled by main.js), ward, address, the score and its
-//              citywide ranking in one panel, the inspection finding, last inspected date and building facts,
-//              then one primary action (View inspection details) over two equal ones (Score history, Compare nearby).
-//   Ward     → one finding: its share in the citywide lowest 10%, against the city's share. "Explore ward"
-//              opens the rest on request: median and rank, one ranked preview of its buildings (lowest scores
-//              first, one "Show highest" / "Show lowest" switch; also the keyboard route to individual buildings),
-//              the full list, and the two analysis layers that work per ward.
-// It replaces the old full-page Building Explorer; the numbers and rules are the same.
+// The card beside the map for the selected building or ward: the score, what was rated poorly, and where to go next.
 
 import { scoreBand, staleNote, bandLabel } from '../model.js';
 import { buildingEvaluations, timelinePoints } from '../xray-model.js';
@@ -66,9 +58,9 @@ function renderBuildingCard(box, ctx, M, opts) {
   const poor = rated.filter((c) => r.ratings[c] <= pm.P.poorMax).length;
   const tab = opts.tab ?? 'summary';
   const facts = [r.yearBuilt ? `Built ${r.yearBuilt}` : 'Year built not recorded', r.storeys ? `${r.storeys} storeys` : null, r.units ? `${r.units} units` : null].filter(Boolean);
-  // Summary: the full card. History / nearby: the card condenses to name, score and the actions, and the
-  // chosen view takes the room the details used, so nothing in the panel has to scroll.
+  // Outside the summary the card condenses, so the chosen view takes the room and nothing scrolls.
   box.classList.toggle('is-compact', tab !== 'summary');
+  // The aria-pressed attribute for a card tab.
   const pressed = (t) => `aria-pressed="${tab === t}"`;
   // the scoring system and its explanation live in Score history (renderHistory)
   box.innerHTML = `${head}
@@ -132,11 +124,9 @@ function renderHistory(el, r, ctx, M, opts) {
   });
 }
 
-// ---- ward ------------------------------------------------------------------------------------------------
-// The card leads with one finding. Its details stay open per ward while the reader moves the map.
+// A ward card leads with one finding; its details stay open while the reader moves the map.
 let wardOpen = null;
-// The ranked preview shows one end of the ward's scores: 'low' (lowest first, the default whenever a ward is
-// opened) or 'high'. It resets to 'low' when the ward changes.
+// The ranked preview shows the lowest scores first, and resets to that when the ward changes.
 let wardList = 'low', wardListWard = null;
 // `next` names what the reverse-sort button will do (its tooltip and accessible name), never the current state
 const RANK = {
@@ -147,9 +137,7 @@ const RANK = {
 const SORT_ICON = `<svg class="ward-sort-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
   <path d="M6.5 16V4M3.5 7l3-3 3 3M13.5 4v12M10.5 13l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-// The ward's buildings at one end of the score range: the whole eligible list is sorted first, then the first
-// `n` taken (five by default), then a note for any others tied with the last one shown, so a cut-off never
-// silently hides buildings with exactly the same score.
+// The ward's buildings at one end of the score range, with a note for any tied with the last one shown.
 export const LIST_N = 5;
 const LIST_MIN = 3;   // short screens or large text show fewer rows, never fewer than this
 // A ward's lowest- or highest-scoring buildings, with how many more share the edge score.
@@ -218,18 +206,16 @@ function renderWardCard(box, ctx, M, opts) {
     </div>`;
   wire(box, opts);
   box.querySelector('[data-act="ward-all"]').addEventListener('click', (e) => openWardTable(inWard, name, pm, M, opts, e.currentTarget));
-  // The preview: five rows where they fit; on a short screen or with larger Display text it drops rows (to three)
-  // until the card's actions fit without scrolling. If even three don't fit, the card itself scrolls, so every
-  // action and the full-list link stay reachable.
+  // The preview drops rows (down to three) until the card's actions fit without scrolling.
   const list = box.querySelector('#ward-list');
+  // Draws as many preview rows as fit.
   const drawList = () => {
     let n = LIST_N;
     list.innerHTML = wardListHtml(inWard, pm, n);
     while (n > LIST_MIN && !box.hidden && !list.closest('[hidden]') && box.scrollHeight > box.clientHeight + 1) list.innerHTML = wardListHtml(inWard, pm, --n);
     list.querySelectorAll('[data-rsn]').forEach((b) => b.addEventListener('click', () => opts.onSelect(b.dataset.rsn)));
   };
-  // One reverse-sort button: it flips the preview between the two ends of the fully sorted list. The heading, the
-  // tooltip and the accessible name change together; only they and the rows change, so focus stays on the button.
+  // Flips the preview between the two ends of the sorted list, keeping focus on the button.
   box.querySelector('[data-act="ward-flip"]').addEventListener('click', (e) => {
     wardList = wardList === 'low' ? 'high' : 'low';
     box.querySelector('#ward-rank-label').textContent = RANK[wardList].label;
@@ -250,8 +236,7 @@ function renderWardCard(box, ctx, M, opts) {
   });
 }
 
-// ---- every building in a ward: the shared sortable, filterable table (components/building-table.js) ------------
-// The card stays short (the page never scrolls); the full list opens on request.
+// Every building in a ward, in the shared sortable table.
 export const sortWardRows = sortBuildings;   // kept under its old name for the tests
 
 // Open the table of every evaluated building in a ward.

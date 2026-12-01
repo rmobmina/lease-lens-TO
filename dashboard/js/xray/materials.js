@@ -1,13 +1,4 @@
-// Building X-Ray: materials. One registry so the scene can restyle (palette, theme) and fade groups
-// of materials without touching geometry. Colours come from CSS tokens (--xr-*) via the palette object.
-//
-//   Structure   off-white concrete, slate glazing, solid slabs — never recoloured by data
-//   Rooms       the cutaway's illustrative rooms; one variant per category so a room can be dimmed alone.
-//               The floor finish ("floorTint") carries the category's status, as a light tint. An object
-//               that stands for an inspection item (variant "zone:object") takes the colour of its rating.
-//   Tiles       record items on the inspection sheet: the item's icon and short name, its actual rating in a badge
-//   Sheet       the board behind the tiles carries the records category's status, like a room's floor
-//   Lines       silhouette, section lines where the cut meets the façade, the selected room's outline
+// The X-Ray's materials in one registry, coloured from the --xr-* CSS tokens so the scene can restyle without touching geometry.
 
 import { recordIcon } from './record-icons.js';
 
@@ -78,8 +69,7 @@ export function createMaterials(THREE) {
         m.color.set(P.mat.light);
         m.emissive.set(P.mat.light);
       } else if (name === 'tile') {
-        // a record tile: the item's icon and short name, with its rating as a small badge in its rating colour
-        // (variant "p2:3:CLEANING LOG" = rating class, rating, item; "na::COL" = no rating: hatched, badge "–")
+        // A record tile's variant is "class:rating:item", or "na::item" when it has no rating.
         const [cls, num, col = ''] = variant.split(':');
         m.color.set('#ffffff');
         setMap(m, recordTile(variant, col, num === '' || num == null ? null : num, P.rating[cls] ?? P.rating.none, P.ratingInk[cls] ?? '#1b2230'));
@@ -99,8 +89,7 @@ export function createMaterials(THREE) {
       } else {
         m.color.set(P.mat[name] ?? P.mat.facade);
       }
-      // a room object that stands for an inspection item: its rating colour, keeping a little of the
-      // material so it still reads as an elevator cab, a stair or a cart
+      // An object that stands for an item takes its rating colour but keeps a little of its material.
       const [zone, spot, part] = String(variant).split(':');
       const cls = spot && !part && isNaN(+zone) ? spotCls[spot] : null;     // a part keeps its own colour
       if (cls && P.rating[cls] && TINTED.has(cls)) {
@@ -176,8 +165,7 @@ export function createMaterials(THREE) {
   };
 }
 
-// how far a room's floor moves toward its category's status colour. The no-problems blue is darker than
-// the pinks, so it needs more to read as blue rather than grey on the light floor finish.
+// How strongly a room's floor is tinted by its category's status; blue needs more to read on the light floor.
 const FLOOR_TINT = { ok: 0.62, some: 0.42, high: 0.5, none: 0.42 };
 // how far an object moves toward its rating colour, and the classes that colour it ('none': grey, no rating)
 export const SPOT_TINT = 0.82;

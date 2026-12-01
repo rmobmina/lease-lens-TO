@@ -1,6 +1,4 @@
-// "Questions to ask the landlord": what to ask, from what one inspection rated poorly. Data only (no DOM), tested
-// in tests/renter-tools.test.mjs. A rating describes the inspection day, so every question asks; none of them
-// claims something is still wrong.
+// Questions to ask the landlord about the items one inspection rated low; each asks rather than claims.
 
 import { zoneProfile, zoneByKey } from './xray-model.js';
 
@@ -28,8 +26,7 @@ export const GENERAL = [
   'Are any major repairs or renovations planned, and how would they affect this unit or the rent?',
 ];
 
-// rec: one evaluation; cats: its file's item columns; label(col): the item's readable name.
-// Returns one entry per item rated poorly, lowest mark first.
+// One question per low-rated item, lowest rating first.
 export function landlordQuestions(rec, cats, label) {
   const P = zoneProfile(rec, cats);
   return P.zones

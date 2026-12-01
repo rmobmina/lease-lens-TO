@@ -1,23 +1,4 @@
-// "Beyond the Score": seven steps, each one question a first-time renter would ask.
-//
-// On screen the reader sees only a step counter (1/7), a short question as the heading and a plain answer.
-// Underneath, the steps still follow a storytelling arc (CSC316 week 7, after Brent Dykes), kept here as
-// `stage` and never shown:
-//
-//   setting   1  a situation the renter recognizes: you found a place, the building scored 92
-//   hook      2  the question the score alone can't answer: most buildings score about the same
-//   rising    3  where you look matters (a ward)
-//             4  what the inspectors actually found inside one 92
-//   aha       5  two buildings, both 92, with different problems: the score can't tell them apart
-//   falling   6  and a score is a snapshot: it changes from one inspection to the next
-//   next      7  what to check before signing a lease
-//
-// Every body is a list of short blocks, each with one job: set up the question (a direct answer first), say what
-// to notice in the visual, or bridge to the next step. Technical terms are explained the first time they appear.
-//
-// `depth` is where the step happens ('map', 'xray', 'compare', or 'story' for a full-stage visual); on the
-// map, `mapTo` frames it and `reveal` adds its highlight once the camera has arrived. All numbers come from
-// story/selectors.js; examples come from the documented rule there.
+// The seven steps of the story Beyond the Score, each a renter's question; every number comes from story/selectors.js.
 
 import { esc, titleCase, pct, fmt } from '../ui.js';
 import { zoneByKey } from '../xray-model.js';
@@ -35,15 +16,7 @@ const monthYear = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-CA
 // The storytelling arc underneath the steps, in order (not shown to the reader).
 export const STAGES = { setting: 'Setting', hook: 'Hook', rising: 'Rising insight', aha: 'Aha', falling: 'Falling action', next: 'Next step' };
 
-// Each step: one question as the heading, one short answer, one visual focus, at most one step action and
-// optionally one detail view.
-//   stage    the arc stage underneath (see above)
-//   depth    'map' (the atlas), 'xray', 'compare', or 'story' (a full-stage visual)
-//   mapTo    how the map is framed; reveal: state set once the map has arrived (the highlight)
-//   via      a map position to travel through first (the X-Ray step flies to the building, then opens it)
-//   detail   { lens, label }: one analysis layer, opened only on request, closed back into the step
-//   steps    step actions shown one at a time (each reveals the next)
-//   text     (D) => [blocks]: one short paragraph each
+// Each step's question, answer, where it happens (depth), map framing, step actions and optional detail view.
 export const CHAPTERS = [
   {
     id: 'setting', stage: 'setting', depth: 'map',
@@ -107,6 +80,7 @@ export const CHAPTERS = [
     title: () => 'Can two buildings with the same score have different problems?',
     text: (D) => {
       const { a, b } = D.pair;
+      // The number of low-rated items in words.
       const n = (x) => (x.lows.length ? `${x.lows.length} item${x.lows.length === 1 ? '' : 's'}` : 'no items');
       const where = D.pair.sameWard ? `, both in ${esc(a.rec.wardName)},` : '';
       const oneSided = !a.lows.length !== !b.lows.length;

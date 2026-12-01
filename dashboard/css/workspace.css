@@ -1,5 +1,4 @@
-/* Layer B: the exploration workspace in the civic design system, plus the shared components added
-   by the redesign: the ⓘ InfoPopover, compact menus, the guided story and text pages. */
+/* Shared components: the ⓘ popover, compact menus, the story and text pages. */
 
 body[data-layer="work"] { background: var(--surface-2); }
 .app { background: var(--surface-2); }
@@ -17,7 +16,7 @@ body[data-layer="work"] { background: var(--surface-2); }
 .insight-block { background: var(--surface); }
 .method summary { font-weight: var(--weight-medium); }
 
-/* Building Explorer search */
+/* Address search field. */
 .b-empty h1 { font-size: clamp(28px, 2.6vw, 36px); }
 .b-search { display: flex; gap: var(--space-2); margin-top: var(--space-4); max-width: 620px; }
 .b-search input { height: 48px; font-size: var(--text-md); padding: 0 var(--space-3); }
@@ -34,12 +33,7 @@ body[data-layer="work"] { background: var(--surface-2); }
 .menu-item:hover:not(:disabled) { background: var(--accent-soft); }
 .menu-item:disabled { color: var(--muted); cursor: default; }
 
-/* ---- InfoPopover ------------------------------------------------------------------------------------
-   One ⓘ control everywhere, sized only by tokens (--info-size / --info-box / --info-hit, tokens.css).
-   The button is a --info-box square (24 px, the WCAG 2.2 minimum target); the circle and the "i" are one
-   drawn mask (::after), --info-size across and centred in it, so the glyph is optically centred at every
-   size. ::before widens the touch area to --info-hit without changing layout. Negative block margins keep
-   the 24 px box from raising the line it sits on, and the box's own inset is the gap beside a label. */
+/* The ⓘ popover: one control everywhere, sized only by the --info-* tokens. */
 .info-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; position: relative;
   inline-size: var(--info-box); block-size: var(--info-box); padding: 0; vertical-align: middle;
   margin: calc((var(--info-size) - var(--info-box)) / 2) calc((var(--info-size) - var(--info-box)) / 4);
@@ -105,9 +99,7 @@ body[data-layer="work"] { background: var(--surface-2); }
 
 .fp-legend-label { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); }
 
-/* ---- About: one reading column ----------------------------------------------------------------------------
-   Intro → three steps → one set of disclosures → the independence note. Comfortable measure (about 68
-   characters), hierarchy carried by type and space rather than boxes. */
+/* About: one reading column of about 68 characters. */
 .depth-body .page.about { max-width: 46rem; margin: 0 auto; padding: var(--space-7) 0 var(--space-8); }
 .about-intro .lede { font-size: var(--text-lg); color: var(--ink-2); margin-top: var(--space-4); max-width: 38em; text-wrap: pretty; }
 .about-block { margin-top: var(--space-7); }
@@ -154,10 +146,7 @@ body[data-layer="work"] { background: var(--surface-2); }
 }
 @media (prefers-reduced-motion: reduce) { .disclosure[open] .disclosure-body { animation: none; } .disclosure > summary::after { transition: none; } }
 
-/* ---- Select (components/select.js) -----------------------------------------------------------------------
-   The one dropdown: a field that looks like the other inputs, and a menu that floats above everything
-   (--z-popover) in the same surface as the ⓘ popovers. Only the list scrolls. Hover and keyboard share
-   one highlight (.is-active); the chosen option carries a check mark and the accent colour. */
+/* The shared dropdown: a field like the other inputs and a menu that floats above everything. */
 .ll-select { position: relative; min-width: 0; width: 100%; }
 .ll-select-trigger { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; height: var(--control-h); padding: 0 var(--space-2) 0 var(--space-3);
   font: inherit; font-size: var(--text-base); line-height: var(--leading-snug); color: var(--ink); text-align: left; cursor: pointer;

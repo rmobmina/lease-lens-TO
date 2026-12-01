@@ -1,4 +1,6 @@
 node_modules/
 .DS_Store
-data/raw/
+# Large raw City downloads stay local; the small ward boundaries file is committed so build_wards.py runs from a clean checkout.
+data/raw/*
+!data/raw/wards/
 scripts/__pycache__/

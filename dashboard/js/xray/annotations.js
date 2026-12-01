@@ -1,17 +1,9 @@
-// Building X-Ray: screen-space annotations.
-//
-// 3D anchor points are projected by the scene; this module places the HTML labels in two columns
-// beside the model (never on top of each other), draws leader lines to the anchors, and hides labels
-// whose anchors are off-screen or occluded. `layoutLabels` is pure and tested in Node.
+// Places the X-Ray's HTML labels in two columns beside the model, with leader lines, hiding labels whose anchors are hidden.
 
 const GAP = 8;
 const PAD = 10;
 
-// items: [{ key, x, y, w, h, side?, keep? }]  (x, y = projected anchor in px; w, h = label size; keep = the
-//        on-screen box of the object the label describes { x0, y0, x1, y1 }: the label never covers it)
-// box:   { w, h, x0, x1, avoid? } = canvas size, the model's projected horizontal extent, and a box no label
-//        may cover (the overlay board: { x0, y0, x1, y1 }); labels under it start below it
-// returns Map(key -> { lx, ly, side })
+// Lays out labels beside the model without overlaps or covering their objects, and returns each label's position and side.
 export function layoutLabels(items, box) {
   const out = new Map();
   if (!items.length) return out;
@@ -96,8 +88,7 @@ export function createAnnotations(container, { onSelect, onHover }) {
     return el;
   }
 
-  // items: [{ key, x, y, visible, title, sub, status, hot, selected, dim, compact, color?, finding? }]
-  // `color` = the category's severity colour: the anchor marker is filled with it, as the swatch is
+  // Draws the labels and leader lines for these items.
   function update(items, box) {
     svg.setAttribute('width', box.w);
     svg.setAttribute('height', box.h);

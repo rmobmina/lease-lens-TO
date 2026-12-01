@@ -75,6 +75,7 @@ test('labels never overlap and stay inside the canvas', () => {
 import { fitView, projectAll } from '../dashboard/js/xray/framing.js';
 import { wingFrames } from '../dashboard/js/xray/footprint.js';
 
+// The corner points of a box, for framing tests.
 const boxPts = (w, d, y0, y1, cx = 0, cz = 0) => {
   const p = [];
   for (const x of [cx - w / 2, cx + w / 2]) for (const y of [y0, y1]) for (const z of [cz - d / 2, cz + d / 2]) p.push([x, y, z]);

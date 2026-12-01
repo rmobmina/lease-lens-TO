@@ -1,25 +1,4 @@
-"""Build per-building 3D massing for the Building X-Ray.
-
-Source  City of Toronto Open Data, "3D Massing" (2025 shapefile), Open Government Licence – Toronto.
-        https://open.toronto.ca/dataset/3d-massing/
-Input   data/raw/massing_2025/3DMassingShapefile_2025_WGS84.{shp,shx,dbf}   (download: see docs/building-xray.md)
-        data/apartment_building_evaluations_*.csv                            (RentSafeTO)
-Output  dashboard/data/massing/<shard>.json   per-building geometry, provenance and match details
-        dashboard/data/massing/index.json     summary counts
-        docs/massing-matches.csv              one row per building, for review
-
-Run     python3 scripts/build_massing.py        (standard library only, about a minute)
-
-Matching rules (documented in docs/building-xray.md):
-  1. Address point  = the latest RentSafeTO evaluation's LATITUDE/LONGITUDE.
-  2. Seeds          = every massing polygon that contains the point. If none, the nearest polygon within
-                      NEAR_M metres, unless another substantial polygon is almost as close (ambiguous).
-  3. Rooftop parts  = polygons with MIN_HEIGHT > 0 (penthouses) resting on a seed are added.
-  4. Height check   = tallest roof / registered storeys must be 2.3–4.8 m per storey, or fit with one
-                      storey below grade (then medium confidence). If the seeds are too low
-                      (e.g. the point is in a podium), connected parts are added and the check repeated.
-  5. Anything that fails is NOT assigned: the building gets an approximate generic model, labelled as such.
-"""
+# Matches every RentSafeTO building to the City's 3D Massing and writes the X-Ray shards; the rules are in DATA_DICTIONARY.md.
 import csv
 import json
 import math
@@ -43,8 +22,8 @@ EST_STOREY_M = 3.0   # storey height used when a height must be estimated
 CELL = 150           # spatial index cell (mercator metres)
 
 
+# Picks each building's latest evaluation from either file, with its coordinates and storeys.
 def latest_buildings():
-    """One row per RSN: the latest evaluation in either file, with coordinates and storeys."""
     files = [('cur', 'apartment_building_evaluations_2023_current.csv', 'SITE ADDRESS', 'EVALUATION COMPLETED ON', 'CONFIRMED STOREYS', 'CONFIRMED UNITS'),
              ('pre', 'apartment_building_evaluations_pre_2023.csv', 'SITE_ADDRESS', 'EVALUATION_COMPLETED_ON', 'CONFIRMED_STOREYS', 'CONFIRMED_UNITS')]
     rows = []
@@ -83,8 +62,8 @@ def num(v):
         return None
 
 
+# Fits latitude and longitude to X and Y by least squares, the same way shared/js/data.js does.
 def affine_fit(pts):
-    """Least squares lat/lon ~ a*X + b*Y + c (same approach as shared/js/data.js)."""
     x0, y0 = 312000, 4840000
 
     # Solve the 3x3 least-squares system for one output coordinate.
@@ -321,8 +300,8 @@ def touching(a, b, k, tol=0.6):
     return any(ring_dist(p, rb) <= t for p in ra) or any(ring_dist(p, ra) <= t for p in rb)
 
 
+# Checks whether a height fits the storeys, allowing one storey partly below grade.
 def height_ok(top, storeys):
-    """Strict fit, or a fit if one registered storey is partly below grade (RentSafeTO counts can include it)."""
     if not storeys:
         return top > 0
     return strict_height(top, storeys) or (storeys >= 2 and PER_STOREY[0] * (storeys - 1) <= top <= PER_STOREY[1] * storeys)

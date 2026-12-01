@@ -1,9 +1,4 @@
-// Regression tests for the final design pass: the rules behind what the new views claim, run against
-// the real data where the claim is about the data.
-//   - the paired inspection profile (Same score, different story): shares, one shared scale, and which
-//     differences it emphasises
-//   - theme start-up: the saved theme is applied before first paint, and bad or blocked storage is harmless
-//   - every ⓘ button on the site has an accessible name and an explanation to show
+// Regression tests for the paired inspection profile, theme start-up and the info buttons.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -23,6 +18,7 @@ before(async () => {
   layout = F.itemStats(pm.latest, pm.cats, itemLabel);
 });
 
+// The inspection profile of one evaluation.
 const profileOf = (rec) => F.buildingProfile(rec, layout);
 
 test('paired profile: each row is the share of that area’s rated items rated 0 or 1, recomputed from the raw ratings', () => {
@@ -50,6 +46,7 @@ test('paired profile: only real differences are emphasised, at most two, largest
   const strong = rows.filter((r) => r.strong);
   assert.ok(strong.length <= 2);
   for (const r of strong) assert.notEqual(r.a.low, r.b.low, `${r.key}: emphasised rows differ in items rated low`);
+  // The gap between two buildings' low-rating shares in a row.
   const gap = (r) => Math.abs((r.a.share ?? 0) - (r.b.share ?? 0));
   for (const r of rows.filter((x) => !x.strong && x.a.low !== x.b.low)) {
     for (const s of strong) assert.ok(gap(s) >= gap(r), `${s.key} is emphasised over a smaller gap (${r.key})`);
@@ -79,12 +76,14 @@ async function themeScript() {
   assert.ok(head.indexOf(m[0]) < head.indexOf('rel="stylesheet" href="css/tokens.css"'), 'it runs before the stylesheets');
   return m[1];
 }
+// Runs the theme start-up script against a fake document and storage.
 const runStartup = (src, storage) => {
   const documentElement = { dataset: {} }, added = [];
   const document = { documentElement, createElement: () => ({}), head: { appendChild: (el) => added.push(el) } };
   vm.runInNewContext(src, { localStorage: storage, document });
   return { ...documentElement.dataset, fontLinks: added.length };
 };
+// The theme the start-up script applies.
 const runTheme = (src, storage) => runStartup(src, storage).theme;
 
 test('Compare buildings: a suggested Building B has exactly the same score in the same system, or there is none', () => {
@@ -129,6 +128,7 @@ test('theme start-up: a saved choice is applied before paint; anything else fall
 
 test('Display settings start-up: every saved setting is applied before paint, and only known values', async () => {
   const src = await themeScript();
+  // A fake storage holding these display settings.
   const store = (o) => ({ getItem: (k) => (k === 'lease-lens-display' ? JSON.stringify(o) : null) });
   const all = runStartup(src, store({ theme: 'dark', text: '130', contrast: 'high', font: 'legible', motion: 'reduce' }));
   assert.deepEqual({ ...all }, { theme: 'dark', text: '130', contrast: 'high', font: 'legible', motion: 'reduce', fontLinks: 1 });

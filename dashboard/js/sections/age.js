@@ -1,6 +1,4 @@
-// Q2: Do older buildings tend to receive lower evaluation scores than newer buildings?
-// One box per building era (latest evaluation of each building). Most scores sit near the top of the scale, so a
-// dot per building piled up there; a box shows each era's middle half and median, and how much eras overlap.
+// Building age analysis: one box plot of latest scores per building era, since a dot per building would pile up near the top.
 
 import { pearson, ageGroups } from '../model.js';
 import { tip, hash, buildingTip, svgIn, legendKey, cssVar, fmt, empty, setFinding, chartHeight, titleCase, esc } from '../ui.js';
@@ -25,6 +23,7 @@ export function renderAge(ctx) {
   const y = d3.scaleLinear().domain([Math.max(0, Math.floor(lowest / 10) * 10), 100]).range([H - m.bottom, m.top]);
   const x = d3.scaleBand().domain(drawn.map((g) => g.key)).range([m.left, width - m.right]).paddingInner(0.3).paddingOuter(0.15);
   const bw = Math.min(54, x.bandwidth());
+  // The horizontal centre of an era's box.
   const cx = (g) => x(g.key) + x.bandwidth() / 2;
   const ink = cssVar('--ink'), surface = cssVar('--surface'), dot = cssVar('--dot');
 
@@ -46,6 +45,7 @@ export function renderAge(ctx) {
     .on('mousemove', (ev) => tip.move(ev)).on('mouseleave', () => tip.hide())
     .on('click', (ev, p) => { tip.hide(); ctx.select(p.d.rsn, { from: 'age' }); });
 
+  // The tooltip for one era's box.
   const tipHtml = (g) => `<div class="tt-title">${g.long}</div><dl><dt>Median score</dt><dd><b>${g.median}</b></dd><dt>Middle half</dt><dd>${g.q1}–${g.q3}</dd><dt>Buildings</dt><dd>${fmt.n(g.n)}</dd></dl>`;
   const gs = svg.append('g').selectAll('g').data(drawn).join('g').attr('tabindex', 0)
     .attr('aria-label', (g) => `${g.long}: median score ${g.median}, middle half ${g.q1} to ${g.q3}, ${g.n} buildings`)
@@ -73,6 +73,7 @@ export function renderAge(ctx) {
 
   // Takeaway: the medians first (they do differ), then how much the eras overlap.
   const old = pts.filter((d) => d.yearBuilt < 1950), neu = pts.filter((d) => d.yearBuilt >= 2000);
+  // The median score of a list of evaluations.
   const med = (v) => d3.median(v, (d) => d.score);
   const comparable = old.length >= 5 && neu.length >= 5;
   setFinding('q2-takeaway', comparable ? {

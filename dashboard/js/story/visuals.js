@@ -1,7 +1,4 @@
-// Story visuals that take the whole stage: the score distribution (prologue), the inspection
-// categories (problems), one building's timeline (history) and the three checks (conclusion).
-// Each one is sized to the space it is given (width AND height), so the chapter never scrolls,
-// and redraws when that space changes. Coloured only from CSS tokens.
+// The story's full-stage charts (score distribution, categories, history and the three checks), each sized to its space.
 
 import { esc, fmt, pct, cssVar, tip } from '../ui.js';
 import { renderTimeline } from '../sections/xray-timeline.js';

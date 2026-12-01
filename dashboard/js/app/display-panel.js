@@ -3,16 +3,14 @@ import { reducedMotion } from '../motion.js';
 
 const $ = (id) => document.getElementById(id);
 
-// Display settings (theme, text size, contrast, typeface, motion): a small panel under the header's Display
-// button. Every change applies at once and is saved per browser (display-settings.js). A theme change keeps
-// the circular reveal from the button (View Transitions), or a short colour cross-fade where that isn't
-// supported; a second change mid-reveal skips the running one to its end, so rapid changes never queue.
+// Sets up the Display settings panel, applying and saving each change at once with a theme reveal that never queues.
 export function setupDisplayPanel({ onRestyle }) {
   const btn = $('display-btn'), panel = $('display-panel'), form = $('display-form');
   const root = document.documentElement;
   let settings = Display.read();
   Display.apply(settings);
 
+  // Ticks the form's options to match the saved settings.
   const syncForm = () => {
     for (const [k, v] of Object.entries(settings)) { const r = form.querySelector(`input[name="${k}"][value="${v}"]`); if (r) r.checked = true; }
   };
@@ -24,6 +22,7 @@ export function setupDisplayPanel({ onRestyle }) {
     if (layout) window.dispatchEvent(new Event('resize'));   // text size and typeface change the space labels need
     onRestyle();
   };
+  // Applies and saves new settings, restyling the page if the layout changed.
   const commit = (next) => {
     const layout = next.text !== settings.text || next.font !== settings.font;
     settings = next;
@@ -34,6 +33,7 @@ export function setupDisplayPanel({ onRestyle }) {
   };
 
   let themeVT = null, fadeTimer = 0;
+  // Applies a change, animating the theme switch when there is one.
   const change = (next) => {
     const themeChanges = Display.isDark() !== (next.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : next.theme === 'dark');
     if (!themeChanges || reducedMotion() || next.motion === 'reduce') { commit(next); return; }

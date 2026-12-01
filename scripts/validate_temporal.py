@@ -1,13 +1,4 @@
-"""Independent check of the numbers quoted in the temporal chapter (story/temporal.html).
-
-Re-derives every figure straight from the raw CSV with the standard library only, so it does not share
-code with story/js/temporal-data.js. Run from the repo root:  python3 scripts/validate_temporal.py
-
-Definitions (same as the chapter):
-  building = RSN; period = 2023-current file only (pre-2023 used a different scoring method);
-  first/latest = earliest/most recent EVALUATION COMPLETED ON per RSN; eligible = >= 2 scored evaluations;
-  direction = sign(latest - first), "same" = exactly equal.
-"""
+# Re-derives every figure in story/temporal.html straight from the CSV, independently of its JavaScript: python3 scripts/validate_temporal.py
 import csv, statistics as st
 from collections import Counter, defaultdict
 

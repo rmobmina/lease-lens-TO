@@ -1,11 +1,4 @@
-// "Beyond the Score": every number and example in the story, derived from the shared model.
-// No DOM and no globals except d3, so the tests can run these against the real data
-// (tests/story.test.mjs) and the page can never quote a number the data doesn't support.
-//
-// Example buildings are chosen by a rule, not by hand:
-//   the median latest score (current system), then fingerprint-model's sameScorePairs at that score,
-//   first pair = the building with the most low marks next to one with the fewest.
-// Anyone can reproduce the choice from the published files.
+// Every number and example building in the story, derived from the data by a reproducible rule so the tests can check them.
 
 import { wardLowShares, itemProblemRates, changeSummary } from '../model.js';
 import { XRAY_ZONES, zoneProfile, buildingEvaluations, timelinePoints } from '../xray-model.js';
@@ -35,8 +28,7 @@ export function wardContrast(pm) {
   return { city, top, t10: pm.t10, wards: all };
 }
 
-// Share of buildings with at least one low-rated item in each X-Ray category (latest evaluation,
-// only buildings where the category had rated items; N/A and blanks never count).
+// Share of buildings with at least one low-rated item in each X-Ray category, among those where it was rated.
 export function categoryShares(pm) {
   const out = XRAY_ZONES.map((z) => ({ key: z.key, label: z.label, note: z.note, items: z.items[pm.era], n: 0, any: 0 }));
   for (const r of pm.latest) {
@@ -53,6 +45,7 @@ export function examplePair(pm) {
   const { median } = scoreDistribution(pm);
   const pair = sameScorePairs(pm.latest, median, pm.cats)[0];
   if (!pair) return null;
+  // A building's category profile for the story.
   const describe = (r) => {
     const p = zoneProfile(r, pm.cats);
     const lows = p.zones.flatMap((z) => z.items.filter((i) => i.poor).map((i) => ({ ...i, zone: z.key, zoneLabel: z.label })));

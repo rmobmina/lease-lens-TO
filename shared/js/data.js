@@ -1,6 +1,4 @@
-// Loads both RentSafeTO CSVs and normalizes them into one list of evaluation records.
-// Every transformation here is documented in docs/data-notes.md.
-// No record is dropped: anomalies are kept and tagged in `flags`.
+// Loads both RentSafeTO CSVs into one list of evaluation records, keeping every row and tagging problems in `flags` (see DATA_DICTIONARY.md).
 
 const ERA = {
   pre: { key: 'pre', label: 'Pre-2023', file: '../data/apartment_building_evaluations_pre_2023.csv', scaleMin: 1, scaleMax: 5 },
@@ -56,10 +54,10 @@ function median(arr) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-// Least-squares affine fit lat/lon ~ a*X + b*Y + c, from rows that have both.
-// Used ONLY to fill in coordinates for rows with X/Y but no LATITUDE/LONGITUDE.
+// Fits latitude and longitude to X and Y by least squares, to place rows that have only X and Y.
 function fitAffine(rows) {
   const pts = rows.filter((r) => r.latGiven != null && r.lonGiven != null && r.x != null && r.y != null && r.x > 1000);
+  // Solves the least-squares fit for one target (latitude or longitude).
   const solve = (target) => {
     // normal equations for [x, y, 1]
     let m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
@@ -154,8 +152,7 @@ function normalize(era, raw, columns) {
   };
 }
 
-// Hands the main thread back between the heavy steps, so the page keeps answering input while the data
-// loads (one unbroken parse froze the homepage for ~150 ms on a laptop, several times that on a phone).
+// Hands the main thread back between heavy steps, so the page keeps responding while the data loads.
 const yieldToPage = () => new Promise((res) => setTimeout(res, 0));
 
 // Load and normalise both scoring systems' CSVs.

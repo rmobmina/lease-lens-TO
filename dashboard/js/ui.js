@@ -1,11 +1,8 @@
-// Small presentation helpers shared by the dashboard sections.
-// Reuses the explorer's tooltip, number formats and deterministic hash (window.LLC from shared/js/charts.js).
+// Small presentation helpers shared by the views.
 
 export const { fmt, hash } = LLC;
 
-// The explorer's tooltip, with one rule for the analysis panel: a tooltip for a mark inside the panel sits beside
-// the panel (over the map), level with the mark, so it never covers the chart it explains. Elsewhere it follows
-// the pointer, flipping near an edge and staying inside the window (shared/js/charts.js).
+// Tooltips for marks inside the analysis panel sit beside the panel, so they never cover the chart.
 const baseTip = LLC.tip;
 // Keep the tooltip clear of the open analysis layer on wide screens.
 function besidePanel(ev) {
@@ -74,9 +71,7 @@ export function svgIn(container, height, label) {
   return { svg, width, height };
 }
 
-// A chart's height is the height of the box it is drawn in (the analysis panel sizes that box with CSS), capped at
-// `max`; it is never taller, so nothing below the chart (the finding, a pager) can end up on top of it. A box
-// with no height of its own (a page that scrolls) gets `fallback`.
+// A chart's height is its box's height, capped at `max`, or `fallback` when the box has no height.
 export const chartHeight = (box, { max = 600, fallback = 300 } = {}) => (box.clientHeight > 40 ? Math.min(max, box.clientHeight) : fallback);
 
 // A legend key: a colour swatch and a label.
@@ -84,9 +79,7 @@ export const legendKey = (color, label, kind = '') => `<span class="key"><span c
 // The current value of a CSS custom property.
 export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-// The one finding of an analysis layer (level 1): the number and what it measures, nothing more.
-// The sentence of interpretation (level 2) goes to the top of that layer's "How to read this" disclosure,
-// next to the method (level 3), so the default view is title, chart and one finding.
+// Shows an analysis layer's one finding: the number and what it measures.
 export function setFinding(id, f) {
   const node = document.getElementById(id);
   if (!node) return;

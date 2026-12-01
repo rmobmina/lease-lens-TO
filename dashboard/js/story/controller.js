@@ -1,21 +1,4 @@
-// StoryController: runs "Beyond the Score" on top of the real atlas.
-//
-// Each chapter is a hash route (#/story/<id>), so Back/Forward and links work. Entering the story
-// saves the reader's state; each chapter applies its own temporary state (current scoring system,
-// citywide, its example building) and shows ONE visual focus: the map, the X-Ray, the comparison, or a
-// full-stage chart. Leaving the story, by Exit or by any link out, puts the saved state back.
-//
-// The caption floats in one fixed safe area (bottom-left; a bottom sheet on phones) and holds only:
-// a header (the step counter "2/7" and the story's ⓘ on the left, Exit on the right), the step's question as
-// its heading, a short answer in a few one-purpose blocks, at most one step action, an optional "detail" view
-// (one analysis layer, opened on request and closed back into the step), and Back / Next. Nothing in the
-// caption scrolls; every visual is sized to the stage. The caption is anchored at its bottom edge, so Back /
-// Next never move; it is as tall as the step's own copy (no empty band under a short answer) and eases to
-// the new height between steps. The stage keeps clear of the tallest step (--cap-h), so it never reflows.
-//
-// Every move goes through app.present(), which drops stale work when the reader changes step
-// mid-animation (a newer step always wins): a flight, a chart waiting to draw, a highlight waiting for the
-// camera, and any fade still running on the stage. Keys: ← / → between steps, Esc closes a detail view.
+// Runs the story on top of the app: each step is a route, the reader's state is restored on exit, and a newer step always cancels older work.
 
 import { CHAPTERS, chapterIndex } from './chapters.js';
 import { drawVisual } from './visuals.js';
@@ -39,8 +22,7 @@ export function createStory(app) {
     if (D) return D;
     const pm = app.M.byPeriod.cur;
     const pair = S.examplePair(pm);
-    // The history chapter follows the low-flag building of the pair; if it has fewer than two
-    // evaluations in the current system, the other one (rule documented in selectors.js).
+    // The history step follows the pair's second building, or the first if it has fewer than two current evaluations.
     let hist = S.historyIn(app.M, pair.b.rec.rsn, 'cur'), histRec = pair.b.rec;
     if (hist.inEra.length < 2) { const h2 = S.historyIn(app.M, pair.a.rec.rsn, 'cur'); if (h2.inEra.length >= 2) { hist = h2; histRec = pair.a.rec; } }
     hist.rsn = histRec.rsn;
@@ -48,6 +30,7 @@ export function createStory(app) {
     return D;
   }
 
+  // Whether the story is open.
   const active = () => saved !== null;
 
   // ---- entering / leaving ----------------------------------------------------------------
@@ -173,9 +156,7 @@ export function createStory(app) {
   // The answer as short blocks, one purpose each (chapters.js).
   const copyBlocks = (c, d) => [].concat(c.text(d)).map((t) => `<p class="sc-text">${t}</p>`).join('');
 
-  // The tallest step's question and answer at the current width, text size and font, measured off-screen with
-  // the real styles (re-measured whenever the width or a Display setting changes). The caption itself fits its
-  // own step; this only sizes the stage's safe area (--cap-h), so the visual never reflows between steps.
+  // The tallest step's height, measured off-screen, so the stage never reflows between steps.
   let reserveKey = '', reserveH = 0, reserveActH = 0;
 
   // Reserve enough height for the caption so the panel doesn't jump between chapters.
@@ -192,9 +173,7 @@ export function createStory(app) {
         return probe.offsetHeight;
       }));
       probe.remove();
-      // the action row too: a step with both a step action and a detail link stacks two lines there, so every
-      // step keeps room for two (the caption's height, and so the counter and Back / Next, never change)
-      // (measured with the real labels at the row's real width)
+      // Reserves room for two lines of step actions, so the caption height never changes.
       const act = panel.querySelector('.sc-act');
       reserveActH = 0;
       if (act) {
@@ -216,8 +195,7 @@ export function createStory(app) {
   }
   let capH = 0;
 
-  // A detail is either one analysis layer (detail.lens) or a closer view of the chapter's own visual
-  // (detail.toggle: a body class, e.g. the comparison's full item grids).
+  // A detail is either an analysis layer or a body class that enlarges the step's own visual.
   const detailOpen = (c) => (c.detail.toggle ? document.body.classList.contains(c.detail.toggle) : app.state.lens === c.detail.lens);
   // Open or close a chapter's closer view.
   function toggleDetail(c) {

@@ -1,7 +1,4 @@
-// The shortlist: buildings a renter is considering, saved in this browser (up to MAX), compared side by side in
-// a dialog (sections/shortlist-view.js). Stored as RSNs only, so a saved building always shows its current data.
-// Works with storage blocked (the list then lasts until the page closes). Every change fires 'shortlistchange'
-// on document, so each Save button and the map's Shortlist button stay in step.
+// The shortlist of saved buildings, stored as RSNs in this browser; every change fires 'shortlistchange'.
 
 export const KEY = 'lease-lens-shortlist';
 export const MAX = 4;

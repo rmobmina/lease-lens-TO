@@ -1,21 +1,8 @@
-// Explore atlas: the pure logic behind the semantic-zoom map. No DOM, no Leaflet, no globals except
-// d3 (through model.js), so tests/atlas.test.mjs can check every rule against the real data.
-//
-//   levelFor()        which level of detail a zoom shows (city wards → areas → buildings), with
-//                     separate zoom-in and zoom-out thresholds so the map never flickers at a boundary
-//   wardChoropleth()  the ward fill: share of each ward's buildings in the citywide lowest 10%
-//   clusterScreen     screen-space, nesting aggregation for the intermediate level
-//   nearby()          the closest evaluated buildings to one building
-//   encode/decode     the Explore address (#/explore?at=…&ward=…&b=…&lens=…)
-//   footprintLatLngs  a building's 3D Massing footprint, placed back on the map
+// The Explore map's pure logic (zoom levels, ward colours, clusters, nearby buildings, addresses), with no DOM so the tests can check it.
 
 import { wardLowShares } from '../model.js';
 
-// ---- levels of detail -----------------------------------------------------------------------------
-// city: ward choropleth only · area: clusters (counts, low scorers inside) · building: one mark each.
-// Zooming IN crosses at 12 and 14; zooming OUT only drops back below 11.5 and 13.5. With the map's
-// 0.5 zoom step that is one full step of hysteresis, so wheel or pinch jitter at a threshold never
-// switches the layers back and forth.
+// Zooming in switches level at 12 and 14 but zooming out only below 11.5 and 13.5, so jitter at a threshold never flips the layers.
 export const LEVEL_ORDER = ['city', 'area', 'building'];
 export const ZOOM = { areaIn: 12, areaOut: 11.5, buildingIn: 14, buildingOut: 13.5, building: 16, max: 19 };
 
@@ -26,9 +13,7 @@ export function levelFor(z, prev = 'city') {
   return z >= ZOOM.buildingIn ? 'building' : z >= ZOOM.areaIn ? 'area' : 'city';
 }
 
-// Ward fill fades continuously with zoom: solid at the city view (where wards are the whole message),
-// then a slow, smooth fade as you zoom in, down to a faint wash once single buildings show, so the
-// hand-over from wards to buildings reads as one change of scale rather than a swap.
+// Ward fill fades from solid at the city view to a faint wash once single buildings show.
 export const WARD_FADE = { from: 11, to: 15, hi: 1, lo: 0.08 };
 // How opaque the ward fill is at a zoom: strong for the city, faint once buildings show.
 export function wardFillOpacity(z) {
@@ -38,11 +23,7 @@ export function wardFillOpacity(z) {
   return hi + (lo - hi) * s;
 }
 
-// ---- ward choropleth -------------------------------------------------------------------------------
-// Value: the share of a ward's evaluated buildings (latest evaluation, one scoring system) whose score
-// is in the CITYWIDE lowest 10% (score ≤ pm.t10, ties included), the project's existing definition
-// of a low score (model.js). Classes are relative to the citywide share, so the map answers "is this
-// ward above or below the city?" with blue for below, grey for about the same and red for above.
+// Ward colour classes compare each ward's share of lowest-10% buildings with the citywide share.
 export const RATIO_BREAKS = [0.5, 0.85, 1.15, 1.5];
 export const CLASS_LABELS = ['Well below the city', 'Below the city', 'About the same as the city', 'Above the city', 'Well above the city'];
 export const SMALL_WARD = 30; // fewer evaluated buildings than this: the share is drawn, but flagged as unstable
@@ -52,6 +33,7 @@ export function wardChoropleth(pm) {
   const rows = wardLowShares(pm.latest, pm);
   const low = pm.latest.filter((r) => r.score <= pm.t10).length;
   const city = pm.latest.length ? low / pm.latest.length : 0;
+  // The colour class for a ward's share, relative to the citywide share.
   const classOf = (share) => {
     const k = city ? share / city : 0;
     let c = 0;
@@ -78,8 +60,7 @@ export function choroplethSummary(ch, fmtPct) {
     + `Lowest shares: ${bottom.map((d) => `${d.name} ${fmtPct(d.share)}`).join(', ')}.`;
 }
 
-// ---- geography helpers -------------------------------------------------------------------------------
-// Ground metres per degree near Toronto (equirectangular; errors are well under 1% inside the city).
+// Ground metres per degree near Toronto (equirectangular; error well under 1% inside the city).
 const R = 6378137;
 const M_PER_DEG = (R * Math.PI) / 180;
 // Metres per degree of latitude and longitude at a latitude.
@@ -91,16 +72,7 @@ export function distanceM(a, b) {
   return Math.hypot((a.lon - b.lon) * k.x, (a.lat - b.lat) * k.y);
 }
 
-// ---- intermediate level: clusters ------------------------------------------------------------------------
-// Screen-space aggregation with a stable hierarchy.
-//  1. Buildings are binned on a grid of CELL_PX screen pixels laid on the Web Mercator world at the
-//     whole zoom level below the current one. Because the world doubles in size with each zoom level,
-//     the cells nest exactly: every group at zoom z+1 sits inside one group at zoom z. That is what lets
-//     groups split into their own children when zooming in and merge back into their parent when
-//     zooming out, without jumping across the map.
-//  2. Each group sits at the mean position of its own buildings (so it lands on real buildings).
-//  3. A decluttering pass merges any two groups whose discs would still overlap on screen, largest first,
-//     so the view never shows a pile of overlapping numbers.
+// Clusters are binned on a screen grid that nests across zoom levels, so groups split and merge in place instead of jumping.
 export const CELL_PX = 88;
 // A group disc's diameter in pixels for its building count.
 export const clusterDiameter = (n) => Math.round(Math.min(56, 20 + 4.2 * Math.sqrt(n)));
@@ -171,8 +143,7 @@ function merge(a, b) {
   };
 }
 
-// ---- building level ---------------------------------------------------------------------------------------
-// The closest evaluated buildings (same scoring system) to one building, nearest first.
+// The closest evaluated buildings in the same scoring system to one building, nearest first.
 export function nearby(rec, latest, n = 5, maxM = 1500) {
   if (rec?.lat == null) return [];
   return latest
@@ -183,10 +154,7 @@ export function nearby(rec, latest, n = 5, maxM = 1500) {
     .slice(0, n);
 }
 
-// Placing a 3D Massing entry back on the map. build_massing.py stores every ring in a local frame:
-// metres east (x) and north (y) of the footprint's centre, and `point` is the RentSafeTO address point
-// in that same frame. So the centre is the address point minus `point`, and each vertex is the centre
-// plus its offset. Only ground-level masses are drawn (raised parts sit on top of them).
+// Places a building's massing footprint on the map: the rings are metres from the footprint centre, which is the address point minus `point`.
 export function footprintLatLngs(entry, lat, lon) {
   if (!entry?.masses?.length || !Array.isArray(entry.point) || lat == null) return [];
   const k = metresPerDeg(lat);
@@ -198,9 +166,7 @@ export function footprintLatLngs(entry, lat, lon) {
   }));
 }
 
-// ---- address of the Explore view -----------------------------------------------------------------------
-// #/explore?at=<lat>,<lon>,<zoom>&ward=<code>&b=<RSN>&lens=<id>&sys=pre&show=low10
-// Only what differs from the defaults is written, so a plain #/explore is the city overview.
+// The Explore address (#/explore?at=…&ward=…&b=…&lens=…&sys=…&show=…) only records what differs from the defaults.
 export const LENS_IDS = ['distribution', 'wards', 'changes', 'age', 'problems', 'movers'];
 export const SHOW_IDS = ['all', 'low25', 'low10'];
 

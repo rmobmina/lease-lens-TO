@@ -1,11 +1,4 @@
-// Building X-Ray: the inspection board shown whole inside the viewer, for when the 3D board can't be read in
-// place (part of it is behind the building or off the canvas, edge-on, or too small at this zoom). While it
-// shows, the 3D board is hidden (scene.js), so only one board is ever on screen. Same header, same tiles in
-// the same order, icons, names and rating colours as the 3D board, and a line to where the board stands in
-// the scene. Each finding's callout line then ends on its own tile here (tileCentre).
-//
-// Tiles are buttons: hovering or focusing one names the item and its rating in the caption strip under the
-// grid (never over a neighbouring tile); selecting one opens that item in the side panel (onPick).
+// The inspection board drawn flat inside the viewer when the 3D board can't be read, with the same tiles and a line to where it stands.
 
 import { iconSvg, recordIcon } from './record-icons.js';
 
@@ -48,7 +41,9 @@ export function createBoardView(container, { onPick, onHover } = {}) {
     tiles.clear();
     card.querySelectorAll('[data-col]').forEach((el) => {
       tiles.set(el.dataset.col, el);
+      // Names the hovered tile in the caption.
       const enter = () => { caption.textContent = el.dataset.tip; onHover?.(el.dataset.col); };
+      // Restores the caption when the pointer leaves a tile.
       const leave = () => { caption.textContent = idle; onHover?.(null); };
       el.addEventListener('pointerenter', enter);
       el.addEventListener('focus', enter);

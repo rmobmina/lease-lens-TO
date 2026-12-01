@@ -1,7 +1,4 @@
-// Tests for "Beyond the Score" and the homepage atlas data, run against the real files.
-// Every number the story quotes comes from story/selectors.js; these tests check those numbers
-// against independent calculations from the raw CSV rows, and check the story's rules
-// (one scoring system at a time, missing ratings never counted, reproducible examples).
+// Tests for the story and homepage data: every quoted number is checked against independent calculations from the CSVs.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

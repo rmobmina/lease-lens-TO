@@ -1,19 +1,4 @@
-// InfoPopover: one reusable "i" explanation, used everywhere on the site.
-//
-// Level 1 (always visible) is the page text. Level 2 lives here: a short explanation behind an
-// <button class="info-btn" data-info="key">. Level 3 (full methodology) is a link from the popover
-// to the method notes or the About page.
-//
-// Behaviour: opens on click/tap/Enter/Space (never on hover alone), closes on Escape, outside click
-// or a second press, returns focus to its button, flips and clamps to stay inside the viewport, and
-// is announced as a non-modal dialog named by its title. One popover is open at a time.
-//
-// Motion: it grows out of its button (transform-origin = the button's centre, on whichever side it
-// opened) and shrinks back into it. Opening another one, or the same one again, mid-animation picks up
-// from where the box visibly is: the running animation is cancelled, never queued.
-//
-// Content comes from content/info.js. A button may also name a hidden element with data-info-from:
-// that element's current text is shown (used where a view computes its own explanation).
+// The reusable ⓘ explanation popover: opens on click, closes on Escape or outside click, and grows out of its button.
 
 import { INFO } from '../content/info.js';
 import { reducedMotion } from '../motion.js';

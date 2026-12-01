@@ -1,6 +1,4 @@
-// Building X-Ray: one icon and a short label per record item, for the tiles of the inspection board. The
-// same paths are drawn on the 3D board (canvas Path2D) and in the overlay copy (inline SVG), so both boards
-// look alike. Paths are strokes on a 24 × 24 grid. Pure data: tested in Node.
+// One icon and short name per record item, drawn on both the 3D board and its flat copy (24 × 24 stroke paths).
 
 const ICONS = {
   // a handset: who to call in an emergency

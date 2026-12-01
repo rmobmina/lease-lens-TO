@@ -1,18 +1,4 @@
-// Chart motion: meaning-preserving updates for charts that redraw from scratch.
-//
-// The analysis charts rebuild their SVG on every render (a filter, a ward, a theme change, a map move).
-// Rebuilding is simple and keeps the drawing code readable, but on its own it makes every update a jump.
-// This module adds continuity without changing how the charts draw (a FLIP technique):
-//
-//   const before = snapshot(root);    // just before the old chart is removed
-//   ... draw the new chart ...
-//   play(before, root);               // the new marks start where the old ones were and settle
-//
-// Marks opt in with attributes: a row/group carries data-k (a stable key: the item, ward or bin), its bar
-// carries data-bar, its value label data-val. Rows that moved slide to their new place, bars grow or
-// shrink from their baseline, labels travel with the bar end, new rows fade in. If nothing changed,
-// nothing moves, so the frequent re-renders that only repeat the same data are invisible.
-// A resized container is not a data change: it redraws without motion. Reduced motion: no animation.
+// Animates chart redraws (FLIP): call snapshot(root) before redrawing and play(before, root) after, and marks with data-k slide to their new place.
 
 import { reducedMotion } from './motion.js';
 
@@ -32,8 +18,7 @@ export function snapshot(root) {
   return { width: root.clientWidth, marks };
 }
 
-// CSS transforms replace an SVG element's transform attribute, so a row's own translate(x,y) is carried
-// into the animation's keyframes.
+// A row's own translate(x,y), carried into the animation because CSS transforms replace the SVG attribute.
 function baseTranslate(n) {
   const m = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)\s*\)/.exec(n.getAttribute?.('transform') ?? '');
   return m ? [+m[1], +m[2]] : null;

@@ -1,5 +1,4 @@
-// Tests for the Building X-Ray data layer, run against the real RentSafeTO files.
-// Run with: npm test   (node --test, no extra dependencies)
+// Tests for the X-Ray data layer, run against the real RentSafeTO files.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadData, rawRows } from './load-data.mjs';
@@ -137,8 +136,7 @@ test('missing item-level data: 2017–2023 records have no record items, and bla
   assert.equal(rec.status, 'none');
   assert.equal(rec.share, null, 'missing data has no percentage, not 0%');
 
-  // The only blank cells in either file belong to one evaluation with no ratings at all
-  // (RSN 4155384). It is excluded rather than drawn as a building with nothing wrong.
+  // The only blank cells belong to one evaluation with no ratings (RSN 4155384), which is excluded.
   const blanks = data.records.filter((d) => d.blankCats.length > 0);
   assert.ok(blanks.length >= 1);
   assert.ok(blanks.every((d) => d.flags.includes('no-ratings')));
@@ -276,8 +274,7 @@ test('dataset-wide: every item column of both files, in every record, has a targ
   const cov = targetCoverage(cols);
   assert.deepEqual(cov.missing, [], `items with no target: ${cov.missing.join(', ')}`);
   assert.equal(cov.items, 69);                 // 50 + 20, GRAFFITI shared by both systems
-  // no rating hides outside the item columns: any other column whose values all look like ratings
-  // (a renamed or added item) would show up here
+  // No rating hides outside the item columns: a renamed or added item would show up here.
   for (const era of ['cur', 'pre']) {
     const recs = data.records.filter((r) => r.era === era);
     const raw = Object.keys(recs[0].raw ?? {});

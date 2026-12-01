@@ -1,16 +1,3 @@
-// Temporal chapter — data transformation only (no DOM, no drawing).
-// Input: the normalized records from shared/js/data.js (LL.loadAll), reused unchanged.
-// Output: one "change" row per building, plus counts used for copy, annotations and validation.
-//
-// Definitions (documented in docs/temporal-chapter.md):
-// - Same building      = same RSN (registration number). Never matched by address.
-// - Comparable period  = the 2023–current file only. Pre-2023 scores use a different method
-//                        (20 categories rated 1–5 vs 50 rated 0–3), so crossing the change would
-//                        mostly measure the method, not the building.
-// - First evaluation   = earliest EVALUATION COMPLETED ON date for that RSN in the 2023+ file.
-// - Latest evaluation  = most recent date. Ties on date would be flagged, not resolved silently.
-// - Eligible           = RSN has >= 2 evaluations with a score and a date.
-// - Direction          = sign of (latest − first). "Same" means exactly equal.
 
 // The temporal chapter's data: each re-inspected building's first and latest score, and summaries.
 const TEMPORAL = (() => {

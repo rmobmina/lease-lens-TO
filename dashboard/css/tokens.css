@@ -1,20 +1,4 @@
-/* LeaseLens design tokens: the ONLY place colours, type and shape are defined.
-   JavaScript reads them with cssVar() (ui.js); the X-Ray reads its --xr-* materials the same way.
-
-   The Living Blueprint: drafting paper and blue ink in light, a midnight blueprint in dark. Same roles in both.
-   LeaseLens brand:
-     --brand-navy  #0B1F4D   Toronto navy: ink, primary actions, the drawing's heaviest line
-     --brand-blue  #1E5BD8   royal blue: interaction, links, selection, the drawing's highlights (5.2:1 on white)
-     --brand-grey  #F2F5FA   cool grey: the drafting-paper ground behind panels and charts
-     --maple       #C8102E   restrained maple red: inspection concerns only (5.6:1 on white)
-   Colour roles (one meaning each, everywhere):
-     red          low scores, low ratings, declines, warnings
-     blue         better than that (fewer low scorers than the city, improved); also links and buttons
-     --select     what the reader has selected: ink in light, gold in dark. Never used for data.
-     grey / ink   about average, context, medians
-   
-Charts never rely on red vs blue alone (position, size,
-   glyphs or labels also differ). */
+/* Design tokens, the only place colours, type and shape are defined (brand: navy #0B1F4D, blue #1E5BD8, grey #F2F5FA); JavaScript reads them with cssVar(). */
 
 :root {
   color-scheme: light;
@@ -63,17 +47,14 @@ Charts never rely on red vs blue alone (position, size,
   --flat: #B6C0CF;
   --chart-neutral: #B5BFCE;
 
-  /* Explore map: ward choropleth, relative to the citywide share of low scorers.
-     Blue = fewer than the city, grey = about the same, red = more (red only where it is a concern). */
+  /* Ward map colours relative to the citywide share: blue fewer, grey about the same, red more. */
   --ch-0: #7E97CE; --ch-1: #C2CFE9; --ch-2: #E1E6EE; --ch-3: #F2A79E; --ch-4: #D63C36; --ch-none: #F2F5FA;
   --ward-line: #3A4A6B;
 
-  /* item ratings 3 → 0: blue for the higher two, red for the lower two, darkest at the ends, so 2 and 3 differ in
-     lightness as well as 1 and 0 (red / blue stays readable with deuteranopia and protanopia) */
+  /* Item ratings 3 to 0: blue for the higher two, red for the lower two, readable with red-green colour blindness. */
   --fp-3: #2557C4; --fp-2: #A9C1EE; --fp-1: #E0605A; --fp-0: #8E1B22; --fp-on-low: #FFFFFF; --fp-on-top: #FFFFFF; --fp-on-mid: #101A2E;
 
-  /* Compare buildings: ink and grey tell the buildings apart (A dark, B mid); red stays for low
-     ratings only, so the bars of low-rated items are red on both sides and A / B is carried by position and label */
+  /* Compare buildings: red is only for low ratings, so A and B are told apart by position and label. */
   --cmp-a: #101A2E; --cmp-b: #6B7487;
   --cmp-a-ink: #101A2E; --cmp-b-ink: #515B70;
   --cmp-a-soft: #E9EDF5; --cmp-b-soft: #EFF1F5; --cmp-on: #FFFFFF;
@@ -92,8 +73,7 @@ Charts never rely on red vs blue alone (position, size,
   --xr-runner: #ABA192; --xr-unit-door: #9C7E5E; --xr-light: #FFFDF6; --xr-panel: #CBD0D6; --xr-duct: #D6D9DD; --xr-pipe: #8E9AA8;
   --xr-bin: #5B636D; --xr-bin-alt: #71839A; --xr-car-body: #AEB4BC; --xr-tire: #2E3238; --xr-board: #FBFAF7; --xr-cut-line: #2B2F36; --xr-leader: #6B7280;
 
-  /* Explore base map: OpenStreetMap tiles turned into quiet context in the drawing's palette (light: grey paper
-     with a cool cast; dark: inverted into the midnight blueprint) */
+  /* The base map tiles, toned into the drawing's palette (inverted in dark mode). */
   --map-tiles: grayscale(1) contrast(0.82) brightness(1.07) sepia(0.14) hue-rotate(185deg) saturate(1.3);
   /* Homepage atlas: navy ink on white, rental buildings picked out in royal blue */
   --atlas-bg: var(--civic-white);
@@ -106,17 +86,12 @@ Charts never rely on red vs blue alone (position, size,
   --atlas-rental-hover: #C3CBD8;
   --atlas-label: var(--brand-navy);
 
-  /* ---- type: one family ------------------------------------------------------------------
-     Space Grotesk throughout, a geometric grotesque with an architectural, drafted quality. Hierarchy comes from
-     weight and size only: 400 body, 500 navigation, labels and metadata, 600 subheadings and controls, 700 headings
-     and statements. --font-display and --font-ui stay as names for those two roles; they are the same face. */
+  /* Type: Space Grotesk throughout, with hierarchy from weight and size only. */
   --font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: var(--font-family);
   --font-ui: var(--font-family);
   --font: var(--font-ui);
-  /* type scale: interface sizes, then display sizes. --text-scale is the Display setting (100 / 115 / 130%,
-     data-text on <html>); headings grow at half that rate, since they are already large, so the hierarchy
-     survives and the fitted, no-scroll pages keep their shape. */
+  /* Type scale; --text-scale is the Display text size, and headings grow at half that rate. */
   --text-scale: 1;
   --display-scale: calc(1 + (var(--text-scale) - 1) / 2);
   --text-xs: calc(12px * var(--text-scale));    /* captions, chart ticks */
@@ -143,10 +118,7 @@ Charts never rely on red vs blue alone (position, size,
   --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
   --header-h: 60px;   /* one header height on every route */
 
-  /* ---- borders: one width, two colours, two radii ----------------------------------------
-     A border means grouping, focus or interaction. Structure uses --border-color; controls
-     (buttons, inputs, toggles) use --border-control. --border-width-strong is only for state
-     indicators (current page, selected item, focus). */
+  /* Borders: one width, two colours and two radii; a border means grouping, focus or interaction. */
   --border-width: 1px;
   --border-width-strong: 2px;
   --border-color: var(--line);
@@ -162,9 +134,7 @@ Charts never rely on red vs blue alone (position, size,
   --shadow-float: 0 1px 2px rgba(11, 31, 77, 0.06), 0 6px 20px rgba(11, 31, 77, 0.07); /* panels over the map */
   --insight: 330px;
 
-  /* ---- motion (see js/motion.js) ----------------------------------------------------------------
-     Durations scale with distance and complexity: feedback is near-instant, things that travel take longer.
-       hover 120  press 140  popover 200  panel 260  chart 360  theme 450  (map flights: 350–700, motion.js) */
+  /* Motion durations scale with distance: feedback is near-instant, things that travel take longer. */
   --dur-hover: 120ms; --dur-press: 140ms; --dur-micro: 160ms; --dur-pop: 200ms; --dur-panel: 260ms; --dur-chart: 360ms; --dur-theme: 450ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);      /* arrivals: fast start, gentle settle */
   --ease-in: cubic-bezier(0.4, 0, 1, 1);           /* departures */
@@ -174,9 +144,7 @@ Charts never rely on red vs blue alone (position, size,
   --focus-ring: 2px solid var(--focus);
   --focus-offset: 2px;
 
-  /* ---- the round ⓘ control: one size everywhere (workspace.css) --------------------------------------
-     A 16 px circle (secondary to the text it explains) inside a 24 px button (WCAG 2.2 target size),
-     with a 44 px invisible hit area for touch. */
+  /* The ⓘ control: a 16 px circle in a 24 px button with a 44 px touch area. */
   --info-size: 16px;
   --info-box: 24px;
   --info-hit: 44px;
@@ -254,20 +222,16 @@ Charts never rely on red vs blue alone (position, size,
   --shadow-pop: 0 8px 28px rgba(2, 8, 24, 0.55); --shadow-float: 0 1px 2px rgba(2, 8, 24, 0.45), 0 6px 18px rgba(2, 8, 24, 0.4);
 }
 
-/* ==== Display settings (js/display-settings.js) ===========================================================
-   Attributes on <html>, set before the first paint. They change tokens only, so every component follows. */
+/* Display settings: attributes on <html>, set before first paint, that change tokens only. */
 
 /* Text size */
 :root[data-text="115"] { --text-scale: 1.15; }
 :root[data-text="130"] { --text-scale: 1.3; }
 
-/* Easy-to-read typeface: Atkinson Hyperlegible (Braille Institute), drawn so that easily confused letters and
-   numbers (I l 1, O 0, b d p q) stay distinct. */
+/* Easy-to-read font: Atkinson Hyperlegible, which keeps easily confused characters distinct. */
 :root[data-font="legible"] { --font-family: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
 
-/* High contrast: secondary text close to body text, borders, axes and gridlines that hold at a glance, chart
-   greys dark enough to read against the panel (3:1 or more for marks), a thicker focus ring, and links always
-   underlined. The meaning of every colour stays the same; only its strength changes. */
+/* High contrast: stronger text, borders, gridlines and chart greys, a thicker focus ring and underlined links. */
 :root[data-contrast="high"] {
   --ink: #000814; --ink-2: #1A2438; --muted: #2E384C;
   --line: #7C889D; --border-control: #4A556B; --axis: #5A6579; --grid: #C2CADA;
@@ -300,8 +264,7 @@ Charts never rely on red vs blue alone (position, size,
 }
 :root[data-contrast="high"] a:not(.btn):not(.wordmark):not(.skip-link) { text-decoration: underline; }
 
-/* Reduced motion (the Display setting; the system preference is handled in each stylesheet): animations and
-   transitions finish at once. JavaScript motion checks the same attribute (motion.js). */
+/* Reduced motion (the Display setting): animations and transitions finish at once. */
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
   animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
   transition-duration: 0.01ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important;

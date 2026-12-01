@@ -1,21 +1,4 @@
-// Building X-Ray: Three.js geometry for ONE building.
-//
-//   SOURCED       The outer walls follow the footprints and heights of the City of Toronto 3D Massing parts
-//                 matched to this address (holes, wings and rooftop parts included). Neighbouring massing
-//                 within ~110 m is drawn as neutral context.
-//   ILLUSTRATIVE  The façade detail (windows, frames, floor bands, pilasters, base course, entrance canopy,
-//                 garage door, balconies, parapets) is a regular pattern spaced by the registered storeys and
-//                 scaled to the building's height class. The rooms inside the cutaway (rooms.js), the floor
-//                 slabs around them (real outline, illustrative storey height), the rooftop plant and the site
-//                 (presentation base, walkway, driveway, trees) are generic. None of it is the building's
-//                 actual design or floor plan.
-//
-// The cutaway is a single notch at one corner of the main wing (cutaway.js): the scene clips the façade,
-// roof and outline with a box there and shows the room stack for that corner. Everything else stays
-// solid. Structure is never recoloured by data; only the rooms' floor tint, outlines and the records sheet
-// carry the inspection results.
-//
-// Frames: data x = east, y = north. Three.js X = east, Y = up, Z = south (= −north).
+// The Three.js geometry for one building: real walls from the massing, with illustrative façade detail, rooms and site.
 
 import { BUCKETS, cleanRing, pointInPoly, wallEdges, corners, convexHull, innerFrame, wingFrames, syntheticMass, storeyLayout, cornerSpan, insetRing } from './footprint.js';
 import { cutawayPlan, SLAB as CUT_SLAB } from './cutaway.js';
@@ -34,6 +17,7 @@ const TIERS = {
 // applies: the gated amenities this building's records rate (appliesTo in xray-model.js); only those are drawn
 export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   const own = [];
+  // Keeps a geometry so it can be disposed with the building.
   const keep = (g) => { own.push(g); return g; };
   const unit = keep(new THREE.BoxGeometry(1, 1, 1));
   const root = new THREE.Group();
@@ -51,14 +35,12 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   const rooftop = masses.filter((m) => !bodies.includes(m));
   const S = storeyLayout(entry, bodies);
   const { main, fh } = S;
+  // Converts data coordinates (x east, y north, height) to Three.js (x east, y up, z south).
   const T = (x, y, h) => new THREE.Vector3(x, h, -y);
   const tierName = S.storeys <= 4 ? 'low' : S.storeys <= 12 ? 'mid' : 'tower';
   const tier = TIERS[tierName];
 
-  // wings of each body (L-, T- and U-shaped plans get one corridor per wing); the main wing carries the
-  // stair, the elevator core and the rooftop plant, and orients the site
-  // (narrow or courtyard plans: narrower wings before the unfitted fallback frame, whose centre can lie
-  // outside the building)
+  // Each body's wings, so L-, T- and U-shaped plans get a corridor per wing; the main wing carries the stair, core and plant.
   const wingsOf = new Map(bodies.map((m) => {
     let w = wingFrames(m.rings);
     if (!w.length) { const F0 = innerFrame(m.rings); w = F0.fitted ? [F0] : wingFrames(m.rings, { minSide: 3.5 }); if (!w.length) w = [F0]; }
@@ -69,9 +51,11 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   const sx = F.vx * sideDir, sy = F.vy * sideDir;                 // toward the street-facing (southern) side
   const sgn = F.uy * sx - F.ux * sy >= 0 ? 1 : -1;                // the end the default camera sees
   const ex = F.ux * sgn, ey = F.uy * sgn;
+  // The default camera's horizontal view direction.
   const view = (() => { const dx = sx + 0.8 * ex, dy = sy + 0.8 * ey, l = Math.hypot(dx, dy); return { dx: dx / l, dy: dy / l }; })();
   const wa = Math.atan2(F.uy, F.ux);
 
+  // The top of any other part standing against a façade edge, or -Infinity.
   const coverOf = (m, e) => {
     const px = e.mx + e.nx * 0.4, py = e.my + e.ny * 0.4;
     return bodies.filter((o) => o !== m && o.base <= m.base + 0.5 && pointInPoly(px, py, o.rings)).reduce((t, o) => Math.max(t, o.top), -Infinity);
@@ -93,6 +77,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   // ---- façade: wall panels, windows, frames, bands — per orientation bucket, per storey ----------------
   const KINDS = ['panels', 'glass', 'bands', 'base', 'frames', 'doors', 'guards'];
   const fac = Array.from({ length: BUCKETS }, () => ({ ...Object.fromEntries(KINDS.flatMap((k) => [[k, []], [k + 'Lv', []]])), sum: [0, 0, 0, 0] }));
+  // Adds one façade piece to a batch.
   const add = (b, kind, item, level) => { b[kind].push(item); b[kind + 'Lv'].push(level); };
   const parapets = [];
   const outline = [];
@@ -236,6 +221,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     interior.add(slabs);
   }
   const cutaways = new Map();             // corner key -> built room stack (lazily)
+  // Builds (once) and returns the cutaway rooms for one corner.
   const cutawayAt = (key) => {
     if (!cutaways.has(key)) {
       const c = plan.corners.find((x) => x.key === key);
@@ -252,10 +238,12 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   // rooftop plant: generic equipment sized to the building (exterior detail; picks "building systems")
   {
     const ang = Math.atan2(F.uy, F.ux);
+    // A point in the main wing's frame.
     const at = (du, dv) => [F.cx + F.ux * du + F.vx * dv, F.cy + F.uy * du + F.vy * dv];
     const plantH = Math.min(2.6, Math.max(1.4, S.H * 0.12));
     const plant = [], fans = [], bulk = [];
     const ry = main.top;
+    // Adds one piece of rooftop plant.
     const pk = (list, du, dv, hh, su, sv) => { const [x, y] = at(du, dv); list.push([x, ry + hh / 2, y, ang, su, hh, sv]); };
     const coreS = Math.min(2.4, F.B * 0.55);
     pk(plant, F.A * 0.3, -(Math.min(1.8, F.B * 0.42) / 2 + coreS / 2 + 0.15), plantH, coreS + 1.8, coreS + 1.4);
@@ -274,9 +262,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     plantTop = ry + plantH + 0.35;
   }
 
-  // ---- site: presentation base, walkway, driveway, waste enclosure, records position, trees ------------
-  // The base's top sits just below the ground floor (−0.02 m) so it never shows inside the cutaway; the
-  // surrounding ground is at −0.4 m, and neighbouring massing is extended down to meet it.
+  // The site base sits just below the ground floor so it never shows inside the cutaway.
   const allPts = [];
   for (const m of bodies.concat(rooftop)) for (let i = 0; i < m.rings[0].length; i += 2) allPts.push([m.rings[0][i], m.rings[0][i + 1]]);
   // extents of the building in the main wing's frame (u along the wing, v across), relative to its centre
@@ -285,17 +271,22 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     const du = (x - F.cx) * F.ux + (y - F.cy) * F.uy, dv = (x - F.cx) * F.vx + (y - F.cy) * F.vy;
     pu0 = Math.min(pu0, du); pu1 = Math.max(pu1, du); pv0 = Math.min(pv0, dv); pv1 = Math.max(pv1, dv);
   }
+  // Eight points around a circle of radius b.
   const ring8 = (b) => [[b, 0], [-b, 0], [0, b], [0, -b], [b * 0.7, b * 0.7], [-b * 0.7, b * 0.7], [b * 0.7, -b * 0.7], [-b * 0.7, -b * 0.7]];
+  // Whether a point is inside the building, or within `buf` of it.
   const inBuilding = (x, y, buf = 0) => bodies.some((m) => pointInPoly(x, y, m.rings) || (buf > 0 && ring8(buf).some(([dx, dy]) => pointInPoly(x + dx, y + dy, m.rings))));
   const ctxRings = (entry.context ?? []).map((c) => cleanRing(c.r)).filter((r) => r.length >= 6);
+  // Whether a point is inside neighbouring massing, or within `buf` of it.
   const inContext = (x, y, buf = 0) => ctxRings.some((r) => [[0, 0], ...(buf ? ring8(buf) : [])].some(([dx, dy]) => pointInPoly(x + dx, y + dy, [r])));
   // margins hold the walkway (street side, +s), the driveway and the records layer (ends)
   const streetIsV1 = sideDir > 0;
   const M = { u0: pu0 - 8, u1: pu1 + 8, v0: pv0 - (streetIsV1 ? 5 : 8), v1: pv1 + (streetIsV1 ? 8 : 5) };
+  // A point in the base's frame.
   const padAt = (du, dv) => [F.cx + F.ux * du + F.vx * dv, F.cy + F.uy * du + F.vy * dv];
   const [padX, padY] = padAt((M.u0 + M.u1) / 2, (M.v0 + M.v1) / 2);
   const pad = flat([padX, -0.195, padY, wa, M.u1 - M.u0, 0.35, M.v1 - M.v0], mat('pad'));   // a model base, 35 cm thick
   site.add(pad);
+  // The distance from a point to the edge of the base along a direction.
   const toPadEdge = (x, y, dx, dy) => {             // distance from (x, y) along (dx, dy) to the edge of the base
     let d = 0;
     for (; d < 200; d += 0.25) {
@@ -329,10 +320,10 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     }
   }
   if (!wastePos) { wastePos = outsideAlong(bodies, F.cx, F.cy, ex, ey, 2.5); wasteAng = wa + Math.PI / 2; }
-  // the outdoor waste enclosure: a paved pad, a low screen wall on three sides, carts (the indoor waste
-  // room is in the cutaway). Its carts take the rating of the outdoor garbage storage item.
+  // The outdoor waste enclosure, whose carts take the outdoor garbage storage rating.
   {
     const [wx, wy] = wastePos, ca = Math.cos(wasteAng), sa = Math.sin(wasteAng);
+    // A point in the waste enclosure's frame.
     const at = (u, v) => [wx + ca * u - sa * v, wy + sa * u + ca * v];
     const W2 = 1.7, D2 = 1.1, hw = 1.25;
     site.add(flat([wx, 0.0, wy, wasteAng, W2 * 2 + 0.3, 0.06, D2 * 2 + 0.3], mat('paving')));
@@ -354,13 +345,12 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   }
   const bins = [[wastePos[0], 0, wastePos[1]]];
   keepOut.push([wastePos[0], wastePos[1], wastePos[0], wastePos[1], 4.5]);
-  // records layer: the inspection board in front of the far half of the street façade, clear of the
-  // entrance walk. board.js tests each candidate spot against the real footprint (with clearance for
-  // balconies and canopies) and keeps it out of recesses where a projecting wing would hide part of it.
+  // The inspection board stands in front of the street façade, clear of the entrance walk (placed by board.js).
   const eu = entrance ? (entrance.mx - F.cx) * ex + (entrance.my - F.cy) * ey : 0;   // entrance position along +e
   const near = -Math.max(4, (sgn > 0 ? -pu0 : pu1) * 0.45), farEnd = sgn > 0 ? pu0 : -pu1;
   const ru = Math.min(eu - 9.5, near);
   const offsets = [ru, ru - 3, ru + 3, ru - 6, ru + 6, (ru + farEnd) / 2, farEnd + 2, ru + 9, ru + 12].filter((d, i, a) => a.indexOf(d) === i);
+  // Whether a point is on the site base.
   const onSite = (x, y) => {
     const du = (x - F.cx) * F.ux + (y - F.cy) * F.uy, dv = (x - F.cx) * F.vx + (y - F.cy) * F.vy;
     return du > M.u0 + 0.5 && du < M.u1 - 0.5 && dv > M.v0 + 0.5 && dv < M.v1 - 0.5;
@@ -376,8 +366,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   keepOut.push([recAt[0] - recBx * 8, recAt[1] - recBy * 8, recAt[0] + recBx * 8, recAt[1] + recBy * 8, 3.2]);
   for (const u of [-1.6, 0, 1.6]) keepOut.push([recAt[0] + recBx * u, recAt[1] + recBy * u, recAt[0] + recBx * u + recN[0] * 18, recAt[1] + recBy * u + recN[1] * 18, 2.8]);
 
-  // which way a site feature should face: toward both the default view and the cutaway (which opens the
-  // corner the default view faces), so its callout lands where the reader can see it
+  // Site features face both the default view and the cutaway, so their callouts stay visible.
   const hc = plan.corners.find((c) => c.key === plan.home);
   let ox = -(hc.bHat[0] * 0.8 + hc.aHat[0] * 0.6) + view.dx, oy = -(hc.bHat[1] * 0.8 + hc.aHat[1] * 0.6) + view.dy;
   { const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol; }
@@ -387,10 +376,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   // the grounds: a lawn beside the building. An ILLUSTRATIVE area: the data rates "the grounds" without saying where on the lot.
   {
     let far = 0, yard = null;
-    // every open stretch of the outside walls is a candidate: a lawn just outside it, clear of the building,
-    // neighbouring massing, the entrance walk, the waste enclosure and the board. The one facing the default
-    // view best wins, so the grounds' callout lands where the reader can see it (the "street" side can be
-    // built up: neighbouring massing stands right against some buildings).
+    // The lawn goes on the open stretch of wall that best faces the default view.
     let best = -Infinity, yardAng = recAng, yardN = [sx, sy];
     for (const e of wallEdges(main.rings)) {
       if (e.hole || e.len < 4) continue;
@@ -422,18 +408,16 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     }
   }
 
-  // ---- amenities and grounds features: each stands for one inspection item and takes its rating's colour.
-  // Gated ones (pool, patio, shed, fence, retaining wall, catch basin, drop box) are drawn only where this
-  // building's records rate that item; all are ILLUSTRATIVE in where they stand. Each is placed in open
-  // ground: clear of the building (with room for balconies), neighbouring massing, the site edge, the
-  // entrance walk, the waste enclosure, the inspection board and every feature placed before it.
+  // Amenities and grounds features stand in open ground, each coloured by its item's rating; gated ones only where the building rates them.
   const clearOf = (x, y, r) => !taken.some(([tx, ty, tr]) => Math.hypot(x - tx, y - ty) < tr + r + 0.6);
+  // The distances from a point to the entrance walk.
   const segTo = (x, y) => [
     entrance ? segDist(x, y, entrance.mx, entrance.my, entrance.mx + entrance.nx * 12, entrance.my + entrance.ny * 12) : Infinity,
     Math.hypot(x - wastePos[0], y - wastePos[1]),
     Math.min(segDist(x, y, recAt[0] - recBx * 2.8, recAt[1] - recBy * 2.8, recAt[0] + recBx * 2.8, recAt[1] + recBy * 2.8),
       segDist(x, y, recAt[0], recAt[1], recAt[0] + recN[0] * 14, recAt[1] + recN[1] * 14) + 0.5),   // and its line of sight
   ];
+  // Finds open ground of this size beside a wall, or null.
   const openGround = (cx, cy, dx, dy, L, Dp) => {
     const r = Math.hypot(L, Dp) / 2, nx = -dy, ny = dx;
     const pts = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]].map(([i, j]) => [cx + dx * L / 2 * i + nx * Dp / 2 * j, cy + dy * L / 2 * i + ny * Dp / 2 * j]);
@@ -468,9 +452,9 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     site.add(m);
     return m;
   }
+  // The callout target for a site feature.
   const featureTarget = (sp, [u, y, v, su, sy, sv]) => boxTarget(THREE, inFrame(sp, [[u, y, v, su, sy, sv]])[0]);
-  // (a spot's `ang` runs along its wall and v points away from the building: the frame's v axis is the
-  // wall's outward normal when the angle's sine/cosine rotate (0, 1) onto it)
+  // A spot's angle runs along its wall, so the frame's v axis points away from the building.
   const spotOf = (sp) => ({ ...sp, ang: Math.atan2(sp.ny, sp.nx) - Math.PI / 2 });
 
   if (applies.has('pool')) {
@@ -536,8 +520,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
       if (!yardSpot) taken.push([...inFrame(sp, [[u, 0, 0, 0, 0, 0]])[0].filter((_, i) => i === 0 || i === 2), D / 2]);
     }
   }
-  // at the entrance: the intercom beside the doors, a catch basin in the forecourt and the clothing drop
-  // box at its edge (without an entrance, the basin and the box find open ground like the rest)
+  // At the entrance: the intercom, a catch basin and the clothing drop box.
   if (entrance) {
     const e = { x: entrance.mx, y: entrance.my, ang: Math.atan2(entrance.ny, entrance.nx) - Math.PI / 2 };
     feature('intercom', 'systems', inFrame(e, [[1.65, 1.35, 0.1, 0.3, 0.44, 0.1]]), 'panel');
@@ -567,8 +550,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     }
   }
 
-  // a few trees on the base, clear of the building, neighbours, paths and the data layers, and only on the
-  // side away from the default camera so they never stand in front of the façade
+  // A few trees, kept off the paths and on the side away from the default camera.
   const trees = [];
   const step = 6.5, inset = 2.6;
   const perim = [];
@@ -630,6 +612,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
     records: { at: recAt, ang: recAng, wall: board.wall, fits: board.fits, hull: !!board.hull },
     H: S.H, storeys: S.storeys, fh, tier: tierName, bounds: bb, axis: wa, view, plantTop, hull, siteFrame,
     plan, cutawayAt, targets,
+    // Releases every geometry and cutaway.
     dispose() {
       for (const c of cutaways.values()) c.dispose();
       own.forEach((g) => g.dispose());
@@ -666,9 +649,7 @@ export function buildBuilding(THREE, entry, mat, { applies = new Set() } = {}) {
   }
 }
 
-// Records: an abstract inspection sheet on two posts beside the building, one tile per record item
-// coloured by its ACTUAL rating class, with a thin leader line to the façade. Paperwork has no location
-// inside the building, so it is never drawn as a room.
+// Builds the records board: one tile per record item on two posts, coloured by its rating, since paperwork has no place inside.
 export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, postMat, leaderMat) {
   const own = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -683,6 +664,7 @@ export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, 
   const ts = 0.82, gap = 0.14, pad = 0.28, head = 0.3;     // tiles big enough to read their icon and name
   const bw = cols * ts + (cols - 1) * gap + pad * 2, bh = rows * ts + (rows - 1) * gap + pad * 2 + head;
   const y0 = 1.0;
+  // Adds one box to the board.
   const add = (material, x, y, z, sx, sy, sz, data) => {
     const m = new THREE.Mesh(box, material);
     m.position.set(x, y, z);
@@ -716,10 +698,9 @@ export function buildRecordSheet(THREE, rec, items, tileMat, boardMat, headMat, 
   return g;
 }
 
-// ---- helpers ------------------------------------------------------------------------------------------
-// A callout target: an oriented box (item = [x, y, z, angle, sx, sy, sz] in the data frame, y = height).
-// do segments p0–p1 and q0–q1 cross?
+// Whether segments p0-p1 and q0-q1 cross.
 function segCross(p0, p1, q0, q1) {
+  // The orientation of three points.
   const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
   return o(p0, p1, q0) !== o(p0, p1, q1) && o(q0, q1, p0) !== o(q0, q1, p1);
 }
@@ -733,6 +714,7 @@ function compose(THREE, [x, y, z, a, sx, sy, sz]) {
 
 // Extrude a footprint's rings (outer ring and holes) to a depth.
 function extrude(THREE, rings, depth) {
+  // A flat ring as Three.js points.
   const toPts = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push(new THREE.Vector2(r[i], r[i + 1])); return p; };
   const shape = new THREE.Shape(toPts(rings[0]));
   for (const h of rings.slice(1)) if (h.length >= 6) shape.holes.push(new THREE.Path(toPts(h)));

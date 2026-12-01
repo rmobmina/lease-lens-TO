@@ -1,5 +1,4 @@
-// The inspection board's placement (board.js) and the colour each finding takes (xray-model.js findingOf).
-// Pure functions, run against synthetic plans and the real City massing (dashboard/data/massing).
+// Tests for where the inspection board stands and the colour each finding takes, on synthetic plans and real massing.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,6 +13,7 @@ before(loadData);   // item names come from the site's shared loader (LL), as in
 
 test('a finding takes its OWN rating class, from the same item as its panel row; 0 is a rating, N/A is not evaluated', () => {
   const S = scaleFor('cur');
+  // A finding with this rating.
   const item = (col, rating, status = 'rated') => ({ col, rating, status, poor: rating != null && rating <= S.poorMax });
   // 20 Prince Arthur Ave: steps 3 of 3 (blue), stairwell walls 1 of 3, in a category with "Some" poor ratings
   assert.equal(findingOf(item('STAIRWELL - LANDING AND STEPS', 3), 'shared', S).cls, 'p3');

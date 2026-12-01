@@ -1,6 +1,4 @@
-// HomePage: the public entry layer. The copy and actions are plain HTML (usable immediately);
-// the Toronto atlas is lazy: the static SVG fallback paints first, then the canvas version loads
-// after the page is idle and replaces it without changing the layout.
+// The homepage: plain HTML first, then the canvas drawing replaces the static SVG once the page is idle.
 
 import { cssVar } from '../ui.js';
 import { reducedMotion } from '../motion.js';
@@ -26,6 +24,7 @@ export function showHome() {
   if (atlas || mounting) return;
   mounting = true;
   const host = document.getElementById('atlas-stage');
+  // Loads the canvas drawing, keeping the SVG if it fails.
   const start = async () => {
     try {
       const canvas = document.createElement('canvas');

@@ -1,23 +1,4 @@
-// Compare buildings: the one comparison view in LeaseLens, a purpose-built side-by-side comparison.
-//
-// Two building summaries of equal width lead the page, one column per building: its address selector, overall
-// score, inspection date and a link to its inspection. One short observation from the data follows, then three
-// views of the same pair, always A on the left and B on the right:
-//   By category      paired bars per inspection area on one scale (fp-profile.js)
-//   Every item       one shared matrix: a row per inspection item, grouped by area; item · A · B (fp-rows.js)
-//   All of Toronto   the citywide context for every item (or the ward's, when a ward filter is on, and it says so)
-//
-// One layout, one pair of building selectors (A and B) and one comparison state (main.js state.fp), whichever
-// way the reader arrives; the entry point only supplies the first selection:
-//   Same score, different story   #/compare          an example pair with the same score
-//   a building's inspection       #/compare/<A>      that building as A; B is a building with exactly the same
-//                                                    score in the same scoring system (the most different one),
-//                                                    or empty with a note when there is none
-//   the map's Compare mode        #/compare/<A>/<B>  exactly that pair, whatever their scores
-// Either building can be replaced through address search, including with a building of a different score or one
-// evaluated only under the 2017 – 2023 system. Both actual scores are always shown. Scores and ratings are compared
-// only within one scoring system: a pair from the two systems lists each building's items side by side, each on its
-// own scale, and says so. All data work lives in ../fingerprint-model.js; this file only draws and handles input.
+// The Compare buildings view: two buildings side by side by category, item by item, over time and against Toronto; data work is in fingerprint-model.js.
 
 import { enhanceSelect } from '../components/select.js';
 import { initSearch } from '../atlas/search.js';
@@ -38,14 +19,12 @@ const reduceMotion = reducedMotion;
 let layoutCache = { key: null, layout: null };
 let searchCache = { key: null, list: [] };
 let wired = false;
-// One view at a time (By category · Every item · All of Toronto), swapped in place so the page fits the
-// window. Charts measure the panel they are drawn in, so the shown panel is redrawn when it changes.
+// One tab is shown at a time and redrawn when shown, so its charts measure the panel.
 const TABS = ['profile', 'items', 'changes', 'city'];
 let tab = 'profile';
 let last = null;
 let shown = null; // the pair on screen, for the address suggestions
-// Every item: which rows to show, which area (one at a time) and the first row of the page shown. The page goes
-// back to the first whenever the pair, the area or the filter changes.
+// Every item tab state: the filter, the open category and the first row shown.
 let filter = 'all';
 let itemsArea = null;
 let itemsFirst = 0;
@@ -72,18 +51,16 @@ export function renderFingerprint(ctx, M, state) {
   $('fp-main').hidden = off;
   if (off) return;
 
-  // The grid order and the "uncommon" reference always use all of Toronto, so a building's
-  // items read the same way whichever ward filter is on.
+  // The item order and "uncommon" reference always use all of Toronto, whatever ward filter is on.
   if (layoutCache.key !== pm) { const lay = itemStats(pm.latest, pm.cats, itemLabel); layoutCache = { key: pm, layout: lay, scores: pm.latest.map((r) => r.score) }; }
   const layout = layoutCache.layout;
   const other = M.byPeriod.pre;
 
-  // ---- which two buildings -------------------------------------------------
-  // state.a / state.b are the reader's choices (or the entry point's); a B that is only suggested is never
-  // stored, so replacing A suggests again. A building evaluated only under the 2017 – 2023 system is found there.
+  // Which two buildings are compared; a suggested Building B is never stored, so changing A suggests again.
   const pool = ctx.latest.length >= 2 ? ctx.latest : pm.latest;
   const options = scoreOptions(pool);
   if (!options.some((o) => o.score === state.score)) state.score = options.some((o) => o.score === 92) ? 92 : d3.median(options, (o) => o.score) | 0;
+  // The latest evaluation of a building in either scoring system.
   const find = (rsn) => (rsn ? pm.latestByRsn.get(rsn) ?? other.latestByRsn.get(rsn) ?? null : null);
   let a = find(state.a);
   let b = find(state.b);
@@ -98,12 +75,11 @@ export function renderFingerprint(ctx, M, state) {
     if (!pairs.length) pairs = sameScorePairs(pm.latest, state.score, pm.cats);
     [a, b] = pairs[state.pairIndex % Math.max(1, pairs.length)] ?? [];
   }
+  // A building's category profile in its own scoring system.
   const profile = (r) => r && (r.era === pm.era ? buildingProfile(r, layout) : eraProfile(r, other.cats, itemLabel));
   const pa = profile(a), pb = profile(b);
 
-  // ---- the two summaries and the examples control ------------------------------
-  // The examples menu always shows the score on screen: the pair's score, or building A's when the reader chose
-  // their own buildings (choosing a score from it goes back to matched pairs at that score).
+  // The examples menu shows the pair's score, or Building A's when the reader picked their own buildings.
   const shownScore = mode === 'custom' && a && a.era === pm.era ? a.score : state.score;
   const opts = options.some((o) => o.score === shownScore) ? options : [...options, { score: shownScore, n: 1 }].sort((x, y) => x.score - y.score);
   const sel = $('fp-score');
@@ -129,9 +105,7 @@ export function renderFingerprint(ctx, M, state) {
   $('fp-spread').innerHTML = `<p>Half of Toronto's ${fmt.n(scores.length)} evaluated buildings score between <b>${d3.quantileSorted(scores, 0.25)}</b> and <b>${d3.quantileSorted(scores, 0.75)}</b>, so a score alone separates buildings very little.</p>`;
   renderLegend(pa, pb);
 
-  // ---- the pair -------------------------------------------------------------------
-  // Without two buildings there is nothing to line up: say what is missing and what to do, and keep the item
-  // views out of the way.
+  // Without two buildings, say what is missing and hide the item views.
   const ready = !!(pa && pb);
   $('fp-pair').hidden = !ready;
   $('fp-verdict').innerHTML = ready ? observation(pa, pb) : missing({ a, b, mode, pm, score: state.score });
@@ -165,9 +139,7 @@ export function renderFingerprint(ctx, M, state) {
   fitShown();
 }
 
-// ---- fitting the shown view to the window (fp-fit.js) ------------------------------------------
-// By category and Every item page their rows; nothing scrolls. In the guided story the comparison lays itself out
-// (story.css), so its area rows are never paged.
+// Pages the shown tab's rows to fit the window, except in the story.
 function fitShown() {
   const story = document.body.classList.contains('is-story');
   if (tab === 'profile' && lastGlance) renderGlance($('fp-glance'), lastGlance.pa, lastGlance.pb, lastGlance);
@@ -189,14 +161,12 @@ function keepPagerFocus(pager, dir) {
   (pager.querySelector(`[data-page="${dir}"]:not(:disabled)`) ?? pager.querySelector('[data-page]:not(:disabled)'))?.focus();
 }
 
-// All of Toronto: the full chart when its area headings and columns stay legible at this width; otherwise one
-// area at a time, so the columns keep their room.
+// All of Toronto shows the full chart when it stays legible, otherwise one category at a time.
 let lastCity = null;
 let lastGlance = null;   // the pair at a glance, redrawn with the panel
 let lastChange = null;   // the pair's score changes, redrawn with their tab
 const CITY_MIN_CELL = 12;
-// The strips under the city's columns: one per building of the pair scored in the current system, labelled with a
-// short form of its address; the labels' width (measured in the page's own font) sets the gutter on the left.
+// The pair's rating strips under the city chart, for buildings in the current system.
 const stripSides = (pair) => (pair ? [['a', pair.a], ['b', pair.b]].filter(([, p]) => p.era === 'cur') : []);
 // A building's address shortened to fit a strip label.
 const shortAddr = (rec) => { const t = titleCase(rec.address); return t.length <= 22 ? t : `${t.slice(0, 21).replace(/\s+\S*$/, '')}…`; };
@@ -263,16 +233,16 @@ function wire(ctx) {
   enhanceSelect($('fp-score'), { search: true, searchLabel: 'Search scores', placeholder: 'Find a score…', labelledBy: 'fp-score-label', className: 'fp-score-select' });
   $('fp-next').addEventListener('click', () => ctx.setFp((s) => ({ pairIndex: s.pairIndex + 1 })));
   $('fp-reset').addEventListener('click', () => ctx.setFp({ a: null, b: null, pairIndex: 0 }, '#/compare'));
-  // The two address searches (first and second building): every evaluated building (the latest evaluation of each; a building only
-  // evaluated before 2023 is listed with its system). Empty, a field suggests buildings with the same score as
-  // the other building; each option says how its score relates.
+  // The buildings the two address fields can find: every building's latest evaluation in either system.
   const searchable = () => {
     if (!shown) return [];
     if (searchCache.key !== shown.pm) searchCache = { key: shown.pm, list: [...shown.pm.latest, ...shown.other.latest.filter((r) => !shown.pm.latestByRsn.has(r.rsn))] };
     return searchCache.list;
   };
+  // Wires one address field (A or B).
   const pick = (slot) => {
     const other = slot === 'a' ? 'b' : 'a';
+    // Whether a building has the same score as the other field's building.
     const sameAs = (r) => shown?.[other] && r.era === shown[other].era && r.score === shown[other].score && r.rsn !== shown[other].rsn;
     initSearch($(`fp-${slot}`), $(`fp-${slot}-list`), {
       source: searchable,
@@ -287,8 +257,7 @@ function wire(ctx) {
         return pool.length ? { label: `Also scored ${shown[other].score}`, records: d3.shuffle(pool.slice()).slice(0, 6) } : null;
       },
       noMatch: () => 'No evaluated building matches that address.',
-      // Replacing one building keeps the other. A B the reader chose stays, whatever its score; a B that was
-      // only suggested is suggested again for the new A. Picking the building already in the other slot swaps nothing.
+      // Replacing one building keeps the other; a suggested B is suggested again for the new A.
       onPick: (r) => {
         if (shown?.[other]?.rsn === r.rsn) { $('fp-status').textContent = `${titleCase(r.address)} is already being compared.`; return; }
         $(`fp-${slot}`).value = titleCase(r.address);
@@ -300,8 +269,7 @@ function wire(ctx) {
   };
   pick('a');
   pick('b');
-  // The search bar holds the building's address: focusing it selects the address, so typing replaces it; leaving it
-  // without picking a building puts the address back.
+  // Focusing a field selects its address; leaving without a pick puts the address back.
   for (const slot of ['a', 'b']) {
     const input = $(`fp-${slot}`);
     input.addEventListener('focus', () => requestAnimationFrame(() => input.select()));
@@ -334,8 +302,7 @@ function wire(ctx) {
     e.preventDefault();
     showTab(TABS[(next + TABS.length) % TABS.length], true);
   });
-  // Every item: the filter (a radio group: arrow keys move and select) and the areas (one open at a time under
-  // "Show all"; every matching area open under the other two filters)
+  // The Every item filter (a radio group) and the category tabs.
   const setFilter = (f, focus) => {
     if (f === filter || $(`fp-filter-${f}`)?.disabled) return;
     filter = f; itemsFirst = 0;
@@ -353,6 +320,7 @@ function wire(ctx) {
   });
   // Example pairs: a compact disclosure beside the title (Esc or a click outside closes it)
   const ex = $('fp-examples'), exBtn = $('fp-examples-btn');
+  // Opens or closes the example pairs menu.
   const setEx = (open) => { ex.hidden = !open; exBtn.setAttribute('aria-expanded', String(open)); };
   exBtn.addEventListener('click', () => setEx(ex.hidden));
   $('fp-examples-wrap').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ex.hidden && !e.target.closest('.ll-select.is-open')) { e.stopPropagation(); setEx(false); exBtn.focus(); } });
@@ -379,8 +347,7 @@ function wire(ctx) {
   new ResizeObserver(() => { if (tab === 'city' && lastCity) { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawCityFitted); } }).observe($('fp-city-chart'));
 }
 
-// ---- the summaries -------------------------------------------------------------------------
-// Under each building's address field: its overall score, when it was inspected, where it is, and its inspection.
+// The summary under a building's field: score, inspection date, ward and a link to its inspection.
 function summary(r, note = '') {
   if (!r) return '';
   // one compact line under the address, wrapping cleanly: the score, then the date and ward, then the link
@@ -391,12 +358,13 @@ function summary(r, note = '') {
     <a class="fp-meta-link" href="#/xray/${r.rsn}">View inspection<span class="visually-hidden"> of ${esc(titleCase(r.address))}</span> <span aria-hidden="true">→</span></a>`;
 }
 
-// ---- the observation ------------------------------------------------------------------------
-// One short sentence from the data, only where it helps. Score wording only when the two systems are comparable.
+// The one-sentence observation about the pair, shown only where it helps.
 function observation(pa, pb) {
   const o = pairObservation(pa, pb);
   const P = { a: pa, b: pb };
+  // A building's address in bold.
   const name = (p) => `<b>${esc(titleCase(p.rec.address))}</b>`;
+  // How many of a building's rated items were low, in words.
   const lows = (p) => (p.low.length ? `${p.low.length} of ${p.rated}` : `none of ${p.rated}`);
   const score = pa.rec.score;
   // With equal scores and nothing rated low on one side, say where that building's missing points went.
@@ -425,11 +393,7 @@ function missing({ a, b, mode, pm, score }) {
   return mode === 'example' ? `Fewer than two buildings scored ${score} under the ${sys} system, so there’s no example pair at that score. Choose another score or type two addresses.` : 'Choose two buildings to compare.';
 }
 
-// ---- every item: one area at a time ----------------------------------------------------------
-// One row per inspection item with three columns: the item and each building's rating. Items are matched
-// by their inspection identifier, so each keeps its row even when only one building has a rating. A filter narrows
-// the rows; one area is shown at a time (picked above the table), and its rows are paged to fit (fitShown), never
-// scrolled. In the guided story every area is listed at once.
+// Draws the Every item table: one row per item, matched by the City's column name, one category at a time.
 function drawMatrix(table, pa, pb, ctx) {
   const P = { a: pa, b: pb };
   const groups = pairRows(pa, pb);
@@ -463,6 +427,7 @@ function drawMatrix(table, pa, pb, ctx) {
     if (last) renderFingerprint(...last);
   });
 
+  // A category heading's count for one building.
   const side = (g, slot) => (g[slot].rated ? `${g[slot].low} of ${g[slot].rated} rated low` : 'No rated items');
   const visible = story ? shownGroups.filter((g) => g.rows.length) : shownGroups.filter((g) => g.key === itemsArea && g.rows.length);
   table.innerHTML = `<caption class="visually-hidden">Inspection items for ${esc(titleCase(pa.rec.address))} and ${esc(titleCase(pb.rec.address))}${story ? '' : `: ${esc(visible[0]?.label ?? '')}`}${filter !== 'all' ? `, ${LABEL[filter].toLowerCase()} only` : ''}</caption>
@@ -475,8 +440,7 @@ function drawMatrix(table, pa, pb, ctx) {
   bindItemTips(table, groups, P, $('fp-live'));
 }
 
-// Hover, focus and arrow keys. One tab stop per chart; arrows move between items.
-// Hovering an item highlights the same item in every chart on the page (linked comparison).
+// Hover, focus and arrow keys highlight the same item in every chart on the page.
 const hotCol = (col) => document.querySelectorAll('#fp-main [data-col]').forEach((n) => n.classList.toggle('is-hot', n.dataset.col === col));
 // Attach tooltips, keyboard focus and hover links to a grid of item cells.
 function bindCells(svg, cells, flat, tipHtml, spoken, label = 'Inspection items') {
@@ -491,6 +455,7 @@ function bindCells(svg, cells, flat, tipHtml, spoken, label = 'Inspection items'
     .attr('aria-label', `${label}. Use the arrow keys to move between items.`);
   let idx = -1;
   const nodes = cells.nodes();
+  // Highlights the item at this position and shows its tooltip.
   const show = (i) => {
     idx = Math.max(0, Math.min(flat.length - 1, i));
     const d = flat[idx];
@@ -521,10 +486,7 @@ function bindCells(svg, cells, flat, tipHtml, spoken, label = 'Inspection items'
     });
 }
 
-// ---- Toronto overview: the same grid, each square a 100% column of ratings ----------------
-// With a pair chosen, two strips under the columns show how each building of the pair was rated on each item
-// (in the same rating colours), so the pair can be read against the whole city item by item. Only a building scored
-// in the current system has a strip; the city chart is that system's.
+// Draws the All of Toronto grid, with a strip per building showing how each item was rated.
 function drawCity(box, layout, pop, { one = false, pair = null } = {}) {
   const n = pop.n;
   box.innerHTML = '';
@@ -608,6 +570,7 @@ function drawCity(box, layout, pop, { one = false, pair = null } = {}) {
   });
 
   const flat = pos.map((p) => ({ ...p, it: { stat: layout.stats.get(p.col) } }));
+  // The pair's ratings for one item, for the tooltip.
   const theirs = (col) => sides.map(({ slot, p, by }) => { const it = by.get(col); return { slot, name: titleCase(p.rec.address), text: it?.status === 'rated' ? `${it.rating} of 3` : it?.status === 'na' ? 'N/A' : 'No rating recorded' }; });
   bindCells(svg, cols, flat, (d) => cityTip(d.it.stat, n, pop, theirs(d.col)),
     (d) => `${d.it.stat.label}: ${pct(d.it.stat.lowShare)} rated 0 or 1, ${pct(d.it.stat.belowTopShare)} rated 2 or lower, across ${fmt.n(d.it.stat.rated)} buildings.${theirs(d.col).map((t) => ` ${t.name}: ${t.text}.`).join('')}`);
@@ -615,19 +578,21 @@ function drawCity(box, layout, pop, { one = false, pair = null } = {}) {
 
 // The tooltip for one city cell: the share at each rating, and the two buildings' ratings.
 function cityTip(s, n, pop, theirs = []) {
+  // One rating's line in a tooltip.
   const row = (v) => `<dt><span class="swatch bar" style="background:${ratingColor(v)}"></span> ${v}</dt><dd>${pct(s.dist[v] / s.rated, 1)} (${fmt.n(s.dist[v])})</dd>`;
   return `<div class="tt-title">${esc(s.label)}</div><div class="tt-sub">${esc(s.groupLabel)} · ${fmt.n(s.rated)} ${pop.ward ? `${esc(pop.ward)} ` : ''}buildings rated it</div>
     <dl>${[3, 2, 1, 0].map(row).join('')}<dt>N/A</dt><dd>${fmt.n(s.na)} of ${fmt.n(n)} buildings (not counted)</dd>
     ${theirs.map((t) => `<dt>${esc(t.name)}</dt><dd><b>${t.text}</b></dd>`).join('')}</dl>`;
 }
 
-// The two callouts under the chart. Whose buildings they describe is always named: Toronto's, or the ward's
-// (with how many buildings) when a ward filter is on.
+// The two notes under the city chart, naming whose buildings they describe.
 function renderCityNotes(layout, pop, strips = false) {
   const f = cityFindings(layout);
   const where = pop.ward ? `Among ${esc(pop.ward)}’s ${fmt.n(pop.n)} evaluated buildings` : `Across Toronto’s ${fmt.n(pop.n)} evaluated buildings`;
   const whose = pop.ward ? `${esc(pop.ward)} buildings` : 'buildings';
+  // A list of categories with their shares, in words.
   const list = (xs, key) => xs.map((s) => `${esc(s.label.toLowerCase())} (${pct(s[key])})`);
+  // Joins words with commas and a final "and".
   const and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] ?? '');
   // the findings sit in the disclosure under the chart, so the chart has the panel to itself
   $('fp-city-notes').innerHTML = `
@@ -639,7 +604,9 @@ function renderCityNotes(layout, pop, strips = false) {
 // ---- legend, table, method --------------------------------------------------------------------
 function renderLegend(pa, pb) {
   const two = pa && pb && pa.era !== pb.era;
+  // A legend key for one rating.
   const chip = (cls, v, label) => `<span class="key"><span class="fp-r-num ${cls}">${v}</span>${label}</span>`;
+  // A legend key for one missing-rating state.
   const miss = (cls, word, label) => `<span class="key"><span class="fp-r-miss is-${cls}">${word}</span>${label}</span>`;
   $('fp-legend').innerHTML = `
     <span class="key">Item ratings, highest to lowest:</span>${chip('r-top', 3, '')}${chip('r-mid', 2, '')}${chip('r-low', 1, '')}${chip('r-lowest', 0, '')}<span class="key">0 or 1 counts as low.</span>
@@ -650,6 +617,7 @@ function renderLegend(pa, pb) {
 // The full list, as a plain table in a dialog: every item, both ratings, and how often Toronto rated it low.
 function renderTable(pa, pb) {
   if (!pa || !pb) { $('fp-table-head').innerHTML = ''; $('fp-table-body').innerHTML = '<tr><td>Choose two buildings to compare.</td></tr>'; return; }
+  // An item's rating as text for the table view.
   const txt = (c, S) => (c.status === 'rated' ? `${c.rating} of ${S.max}${c.low ? ' (low)' : ''}` : { na: 'N/A', blank: 'No rating recorded', absent: 'Not in this scoring system' }[c.status]);
   $('fp-table-head').innerHTML = `<tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">${esc(titleCase(pa.rec.address))}</th><th scope="col">${esc(titleCase(pb.rec.address))}</th><th scope="col">Toronto, rated 0–1</th></tr>`;
   $('fp-table-body').innerHTML = pairRows(pa, pb).flatMap((g) => g.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(g.label)}</td><td>${txt(r.a, pa.scale)}</td><td>${txt(r.b, pb.scale)}</td><td>${r.stat.rated ? pct(r.stat.lowShare, 1) : '–'}</td></tr>`)).join('');

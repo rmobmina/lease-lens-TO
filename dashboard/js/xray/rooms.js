@@ -1,24 +1,4 @@
-// Building X-Ray: the illustrative rooms inside the cutaway notch (see cutaway.js for where they go).
-//
-// One group per corner, built in corner-local coordinates (x = a along the wing, y = height, z = b across
-// it) and placed with a single matrix, so the same scenes serve every corner. Every room is a generic,
-// reusable vignette sized to the notch:
-//
-//   shared   a lobby (tiled floor, mailbox bank) opening onto a corridor: laundry machines and storage
-//            lockers where the building has them, unit doors along the back wall, a stair flight with
-//            handrails and its own light, ceiling lights
-//   systems  a services room: elevator shaft and cab, an air-handling unit with its duct, electrical
-//            panels, pipes and a riser
-//   grounds  ground-level parking and waste: painted bays with parked cars, wheel stops, a waste room
-//            with carts
-//
-// Nothing here is this building's real layout, and nothing shows damage: the rooms only say "this is the
-// kind of space inspectors look at for this category". Each room's floor carries a light tint of the
-// category's status; objects that stand for an inspection item (tagged "zone:object", see ITEM_SPOTS)
-// take the colour of that item's actual rating. The selected room is outlined, the others dimmed.
-//
-// Rooms neither cast nor receive shadows: the notch is open on two sides only, and sunlit-but-shadowless
-// interiors read like an architectural section drawing instead of a dark hole.
+// The illustrative rooms inside the cutaway, one generic set per corner: a lobby and corridor, a services room, and parking with a waste room.
 
 import { SLAB, facadeInNotch, toLocal, toWorld } from './cutaway.js';
 import { pointInPoly } from './footprint.js';
@@ -31,15 +11,12 @@ export function cornersTarget(THREE, matrix) {
   return { corners, center };
 }
 
-// Footprint-aware: the stack is laid out in a rectangle at the corner, but every part of it is fitted to
-// the real outline before it is drawn. Floors are the footprint polygon clipped to each room; walls,
-// rails, pipes and ducts are trimmed where an angled, tapered or curved façade cuts across them; compact
-// fittings that would stand outside the shell are left out; the selection outline follows the clipped
-// floor. So a triangular or curved plan gets a triangular or curved room, not a box poking out.
+// Every room piece is fitted to the real outline, so an angled or curved plan gets a matching room.
 
 // applies: the gated amenities this building's records rate (appliesTo in xray-model.js): only those are drawn
 export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set()) {
   const own = [];
+  // Keeps a geometry so it can be disposed with the rooms.
   const keep = (g) => { own.push(g); return g; };
   const unit = keep(new THREE.BoxGeometry(1, 1, 1));
   const cyl = keep(new THREE.CylinderGeometry(0.5, 0.5, 1, 18));
@@ -53,17 +30,21 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   // the bodies the stack sits in, as corner-local polygons (a, b)
   const solid = bodies.filter((m) => m.base <= plan.yb + 0.5 && m.top >= plan.yt - 0.5);
   const host = solid.length ? solid : bodies;
+  // Whether a corner-local point is inside the building.
   const inPlan = (a, b) => { const [x, y] = toWorld(corner, a, b); return host.some((m) => pointInPoly(x, y, m.rings)); };
   const localRings = host.map((m) => { const r = m.rings[0], out = []; for (let i = 0; i < r.length; i += 2) out.push(toLocal(corner, r[i], r[i + 1])); return out; });
+  // A room's floor clipped to the real footprint.
   const floorOf = (a0, a1, b0, b1) => localRings.map((r) => clipToRect(r, a0, a1, b0, b1)).filter((p) => p.length >= 3 && Math.abs(polyArea(p)) > 0.05);
   const zf = -corner.mb, z0 = zf + 0.3;            // façade outer face, and its inner face
   const h = fh - SLAB;                              // floor to ceiling
   const items = new Map();                          // "material|zone|geometry" -> transforms
+  // Adds one instanced piece to a room.
   const put = (name, zone, geo, x, y, z, sx, sy, sz, rot = null) => {
     const k = `${name}|${zone}|${geo}`;
     if (!items.has(k)) items.set(k, []);
     items.get(k).push({ x, y, z, sx, sy, sz, rot });
   };
+  // Adds one box from its extents.
   const box = (name, zone, x0, x1, y0, y1, za, zb) => put(name, zone, 'box', (x0 + x1) / 2, (y0 + y1) / 2, (za + zb) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(zb - za));
   // cylinders: axis 'x', 'y' or 'z'
   const rod = (name, zone, axis, x, y, z, len, r) => put(name, zone, 'cyl', x, y, z, r * 2, len, r * 2, axis === 'y' ? null : axis === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]);
@@ -71,10 +52,9 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   const floors = [];
   const areas = {};                                 // illustrative areas (ITEM_TARGETS kind 'area'), local boxes
   const hint = new Map();                           // spot -> local point its callout ends on (else its main piece)
-  // The corridor: a lobby with its mailbox bank at the open end, the amenity bays (laundry machines, storage
-  // lockers: only those on record), then unit doors up to the stair. Bays that don't fit in a short corridor
-  // go to the ground-level room (a basement-like service floor) instead.
+  // The corridor holds the lobby, any amenity bays on record and the unit doors; bays that don't fit go to the ground-level room.
   const BAYS = { laundry: 1.5, lockers: 1.35 };
+  // Lays out the corridor between two points.
   const corridorOf = (x0, x1) => {
     const len = x1 - x0;
     const sl = Math.min(4.4, len * 0.42), sx1 = x1 - 0.2, sx0 = sx1 - sl;
@@ -117,14 +97,10 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   function shared(x0, x1, yf, xw) {
     const { sl, sx0, sx1, lx, bays, doorsFrom } = corridorOf(x0, x1);
     const sw = Math.min(1.25, (D - z0) * 0.32);
-    // back wall: the lobby's, the corridor's, then the stairwell's behind the stair, and the stairwell
-    // ceiling above it (each rated separately)
+    // Back walls for the lobby, corridor and stairwell, each rated separately.
     box('room', 'shared:lobbyWall', xw, lx, yf, yf + h, D, D + 0.24);
     box('room', 'shared:hallWall', lx, sx0 - 0.15, yf, yf + h, D, D + 0.24);
-    // (the walls' callouts end on bare wall at a height seen through the opening: below the mailboxes, and
-    // between two unit doors or past the amenity bays)
-    // the lobby: a tiled floor and the mailbox bank on its wall (a grid of small doors)
-    // (the lobby floor follows the real outline, like the room floors, so an angled façade never drops it)
+    // The lobby: a tiled floor following the real outline, and the mailbox bank on its wall.
     floors.push({ zone: 'shared', spot: 'lobbyFloor', name: 'paving', yf: yf + 0.012, polys: floorOf(x0 + 0.05, lx, z0, D) });
     const mw = Math.min(1.2, lx - x0 - 0.5), m0 = x0 + 0.25;
     hint.set('lobbyWall', [mw > 0.5 ? m0 + mw / 2 : (x0 + lx) / 2, yf + (mw > 0.5 ? 0.45 : h * 0.5), D]);
@@ -145,6 +121,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
     for (let i = 0; i < n; i++) box('stair', 'shared:steps', sx0 + i * run, sx0 + (i + 1) * run, yf, yf + (i + 1) * rise, D - sw, D);
     // handrail on the open side: posts and a sloped rail, stopping below the ceiling
     const zr = D - sw - 0.03;
+    // The handrail height at a stair step.
     const railAt = (i) => yf + (i + 1) * rise + 0.9;
     let iMax = 0;
     while (iMax < n - 1 && railAt(iMax + 1) < yf + h - 0.12) iMax++;
@@ -285,10 +262,9 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
     }
   }
 
-  // ---- fit to the real footprint ---------------------------------------------------------------------------
-  // Long pieces (walls, rails, pipes, ducts, runners) are trimmed to the longest stretch inside the outline;
-  // compact pieces are kept only if their whole plan lies inside it.
+  // Long pieces are trimmed to the longest stretch inside the outline; compact pieces are kept only if wholly inside.
   const INSET = 0.04;
+  // Whether a rectangle is wholly inside the outline.
   const insideRect = (cx, cz, hx, hz) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]
     .every(([i, j]) => inPlan(cx + i * Math.max(0, hx - INSET), cz + j * Math.max(0, hz - INSET)));
   // Scale and place a template part inside its room.
@@ -308,6 +284,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
     }
     // trim along the long axis to the longest inside run
     const onX = hx >= hz, c0 = onX ? t.x : t.z, step = 0.1;
+    // Whether a step along a long piece is inside the outline.
     const ok = (u) => (onX ? insideRect(u, t.z, step / 2, hz) : insideRect(t.x, u, hx, step / 2));
     let best = null, run = null;
     for (let u = c0 - long + step / 2; u <= c0 + long; u += step) {
@@ -344,8 +321,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
   for (const [k, list] of items) {
     const [name, tag, geo] = k.split('|');
-    // "zone:object": an object coloured by its item's rating; "zone:object:part": a detail of it (a washer's
-    // door, a mailbox's seams) that keeps its own colour but still picks the object
+    // A "zone:object" tag colours a piece by its item's rating; a "zone:object:part" keeps its own colour.
     const [zone, spot = null] = tag.split(':');
     const m = new THREE.InstancedMesh(geo === 'cyl' ? cyl : unit, mat(name, tag), list.length);
     list.forEach((t, i) => {
@@ -359,8 +335,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
     group.add(m);
   }
 
-  // outline of each room (shown when it is selected or hovered), and the section lines where the cut
-  // meets the real façade
+  // Each room's outline and the section lines where the cut meets the façade.
   const frames = {};
   for (const s of slots) {
     s.polys = floorOf(s.x0, s.x1, s.zf, s.D);
@@ -401,11 +376,12 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
 
   // label anchor and framing box of each room, in world coordinates
   group.updateMatrixWorld(true);
+  // A corner-local point in world space.
   const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(group.matrix);
-  // callout targets: each rated object's extent (all its pieces, in the corner's frame) and each area, as
-  // world-space oriented boxes (see ITEM_TARGETS)
+  // Callout targets: each rated object's extent and each area, as world-space boxes.
   const targets = {};
   const ext = new Map();
+  // Grows an object's extent to include a point.
   const grow = (key, x, y, z) => {
     const e = ext.get(key) ?? { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     [x, y, z].forEach((v, i) => { e.min[i] = Math.min(e.min[i], v); e.max[i] = Math.max(e.max[i], v); });
@@ -430,9 +406,7 @@ export function buildCutaway(THREE, plan, corner, bodies, mat, applies = new Set
   for (const [k, e] of ext) {
     const c = e.min.map((v, i) => (v + e.max[i]) / 2), sz = e.max.map((v, i) => Math.max(0.05, v - e.min[i]) + 0.08);
     const local = new THREE.Matrix4().compose(new THREE.Vector3(...c), new THREE.Quaternion(), new THREE.Vector3(...sz));
-    // the callout lands ON the object: a flat target (an area, the painted bays) at its middle, on top;
-    // otherwise the face of its largest piece toward the open side of the room (the reader), or the middle
-    // of a sloped piece (the handrail)
+    // The callout lands on the object: a flat target at its middle, otherwise the face toward the reader.
     const p = main.get(k);
     const at = hint.get(k) ?? (e.max[1] - e.min[1] < 0.3 || !p ? [c[0], e.max[1], c[2]] : p.rot ? [p.x, p.y, p.z] : [p.x, p.y, p.z - p.sz / 2]);
     targets[k] = { ...cornersTarget(THREE, group.matrix.clone().multiply(local)), anchor: toW(...at), room: true };

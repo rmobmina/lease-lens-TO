@@ -1,19 +1,4 @@
-// Building X-Ray: Three.js scene. Lazy-loaded by sections/xray.js when the view opens.
-//
-// Three views share one model:
-//   exterior  the sourced massing with its illustrative façade pattern, nothing cut
-//   cutaway   one corner of the building is opened (a box-shaped notch a few storeys high, cutaway.js) to
-//             show a short stack of illustrative rooms; the rest of the massing stays solid. While the
-//             reader orbits, the opening moves to the street corner facing them.
-//   focus     one inspection category: its room is outlined, the others are dimmed (not
-//             hidden), and the camera frames it. The exterior closes the cutaway and outlines the
-//             façade; records frame the inspection sheet beside the building.
-//
-// The cut is a set of six clipping planes intersected (clipIntersection), applied to the façade, roof
-// and silhouette materials only: slabs, rooms, the site and the context are never clipped. Opening and
-// closing sweep the cut in from the façade (~600 ms, instant with reduced motion).
-//
-// Rendering is on demand: frames are drawn only for input, a transition, damping or a highlight fade.
+// The X-Ray's Three.js scene (lazy-loaded): Exterior, Cutaway and Focus views of one model, drawn only on demand.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -100,8 +85,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
 
   const kit = createMaterials(THREE);
   const mat = kit.mat;
-  // the notch: six planes, intersected. Region = a ∈ (aMin, aMax), b ∈ (bMin, bMax), y ∈ (y0, y1) in the
-  // active corner's frame. Planes start "closed" (an empty region).
+  // The cutaway is six clipping planes intersected, starting closed (an empty region).
   const planes = Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -1e6));
   const CLIPPED = new Set([...FACADE, ...ROOF, 'outline']);
   // Give the materials the cutaway may slice their clipping planes (once each).
@@ -113,8 +97,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       m.clipShadows = true;
       if (m.isMeshStandardMaterial) {
         m.side = THREE.DoubleSide;           // cut walls show their inner faces
-        // …but a double-sided material also draws both faces into the shadow map, so every lit wall shadows
-        // itself (acne: patchy, blotchy façades). Only back faces cast, as for an ordinary single-sided material.
+        // Double-sided materials shadow themselves (acne), so only back faces cast shadows.
         m.shadowSide = THREE.BackSide;
       }
       m.needsUpdate = true;
@@ -215,6 +198,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   function indexItems() {
     state.items = new Map((state.records ?? []).map((i) => [i.col, { ...i, zone: 'records' }]));
   }
+  // The material variant for a record tile.
   const tileVariant = (it) => `${it.cls}:${it.num ?? ''}:${it.col}`;
   // Show these record items as tiles on the board and in the overlay copy.
   function setRecords(items) {
@@ -276,8 +260,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const o = state.cut.out;
     return { theta: Math.atan2(o.x, o.z), phi: THREE.MathUtils.degToRad(76) };
   }
-  // The whole model as points: footprint hull from the ground to the top (rooftop plant included), the
-  // site elements beside it, and the records sheet when it shows. Neighbouring buildings are not included.
+  // The whole model as points for framing, without the neighbours.
   function modelPoints(mode = state.mode) {
     const b = state.building;
     const top = topOf();
@@ -294,8 +277,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   // The height of the building's highest part, including rooftop plant.
   function topOf() { const b = state.building; return Math.max(b.bounds.top + 0.9, b.plantTop); }
-  // The camera never enters the building: whatever moved it, if it ends up inside the footprint prism
-  // (plus a margin) it backs out along its own line of sight.
+  // Backs the camera out along its line of sight if it ends up inside the building.
   function keepOutside() {
     const b = state.building;
     if (!b) return false;
@@ -353,6 +335,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const az = azimuth ?? a0, po = polar ?? p0;
     let da = az - a0;
     da = Math.atan2(Math.sin(da), Math.cos(da));
+    // Moves the camera part of the way to its target.
     const apply = (k) => {
       controls.target.lerpVectors(t0, target, k);
       camera.position.setFromSpherical(new THREE.Spherical(d0 + (dist - d0) * k, p0 + (po - p0) * k, a0 + da * k)).add(controls.target);
@@ -374,16 +357,13 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     }
     if (zone === 'records') return focusBoard();
     let slot = state.cut?.slots.find((s) => s.zone === zone);
-    // a chosen finding whose object stands in another room (the corridor's lights are a Building systems
-    // item): that room is framed. One under a ceiling is seen from nearly level, so the ceiling shows.
+    // A finding whose object is in another room frames that room instead.
     const fg = state.finding ? groupOf(state.finding) : null;
     const ft = fg && fg.target !== 'tile' ? targetBoxes(fg.target, fg.items[0].col) : null;
     if (ft?.room) slot = state.cut.slots.find((s) => s.box.containsPoint(ft.center)) ?? slot;
     if (!slot) return frameHome(true, 'azimuth');
     const ceiling = !!ft?.room && ft.center.y > slot.yf + slot.h * 0.75;
-    // the room with enough building around it to tell where it sits (a storey below, most of one above, a
-    // few metres to each side), plus the category's findings that are outside the room (the yard, the
-    // outdoor waste enclosure…), looking into its long open side a little from above
+    // Frames the room with some building around it, plus the category's findings outside it.
     const bx = slot.box.clone();
     bx.min.y = Math.max(-0.4, bx.min.y - b.fh);
     bx.max.y += b.fh * 0.8;
@@ -401,8 +381,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const c = state.cut.corner;
     const ox = -(c.aHat[0] * 0.3 + c.bHat[0]), oz = c.aHat[1] * 0.3 + c.bHat[1];
     const base = Math.atan2(ox, oz), phi = THREE.MathUtils.degToRad(74), d = THREE.MathUtils.degToRad;
-    // into the open corner first; turned a little if that leaves a finding (the lawn, the outdoor waste
-    // enclosure) behind the building. Otherwise the heading that sees the most of them.
+    // Looks into the open corner, turning if that hides a finding behind the building.
     let pick = [base, phi], most = -1;
     const views = ceiling ? [0, 25, -25].flatMap((t) => [[t, 88], [t, 84]]) : looks.length > 1 ? [0, 25, -25, 45, -45].flatMap((t) => [[t, 74], [t, 62]]) : [[0, 74]];
     for (const [turn, pd] of views) {
@@ -417,9 +396,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (ceiling && most < 1) pick = [base, d(88)];
     fitTo(pts, pick[0], pick[1], 800);
   }
-  // Focus on the inspection board: its full bounds (header and every tile) with padding, from the first
-  // heading, face-on first, from which the camera is clear of the building AND sees every part of the board
-  // (sight lines tested against the façade and roof). If none does, face-on; the overlay then shows it whole.
+  // Frames the inspection board face-on from the first heading that sees all of it clear of the building.
   function focusBoard() {
     const b = state.building;
     if (!state.sheet) return frameHome(true, 'azimuth');
@@ -431,8 +408,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const face = Math.atan2(n.x, n.z), d = THREE.MathUtils.degToRad;
     const phi = d(82);
     const samples = boardPoints();
-    // the board is small beside a tall building: let the camera come close enough to read its tiles (the
-    // zoom limit is set for the whole building; framing home sets it again)
+    // Lets the camera come close enough to read the board's tiles.
     controls.minDistance = Math.min(controls.minDistance, 5);
     let outside = null;
     for (const t of [0, 18, -18, 34, -34, 50, -50, 66, -66]) {
@@ -447,9 +423,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     // no clear view: still never from inside the building (the overlay then shows the board whole)
     return fitTo(pts, outside ?? face, phi, 800);
   }
-  // Focus on one finding whose target is outside the rooms (on the façade or the grounds): the object with
-  // the ground under it and the part of the building beside it, so it reads where it sits. A target inside
-  // a room is framed with its room (focusZone). Returns false when there is nothing to frame.
+  // Frames a façade or grounds finding with the ground under it, and returns false if there is nothing to frame.
   function frameFinding() {
     const b = state.building, g = groupOf(state.finding);
     if (!g || g.target === 'tile') return false;
@@ -463,8 +437,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const pts = boxPoints(bx);
     for (const [x, z] of b.hull) if (Math.hypot(x - t.center.x, z - t.center.z) < pad + 14) pts.push([x, 0, z], [x, Math.min(b.H, b.fh * 2), z]);
     const d = THREE.MathUtils.degToRad;
-    // a site feature with no face of its own (the pool, the shed): seen from beyond it, looking back at the
-    // building, so the building never stands between the camera and it
+    // A site feature with no face of its own is seen from beyond it, looking back at the building.
     const away = new THREE.Vector3(t.center.x - (b.bounds.min.x + b.bounds.max.x) / 2, 0, t.center.z - (b.bounds.min.z + b.bounds.max.z) / 2);
     const theta = t.normal ? Math.atan2(t.normal.x, t.normal.z) : away.length() > 1 ? Math.atan2(away.x, away.z) : state.home ? currentSpherical().theta : homeAngles('exterior').theta;
     fitTo(pts, theta, t.normal ? d(72) : d(62), 800);
@@ -475,8 +448,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   // keep panning near the building; in the cutaway, the opening follows the reader around the building
   controls.addEventListener('change', () => {
     if (state.home) {
-      // (with a tolerance: re-clamping a target already on the limit would nudge it by float noise, and
-      // OrbitControls would report that as a change on every frame, so rendering would never go idle)
+      // Clamps with a tolerance, since re-clamping a target on the limit causes float noise that keeps rendering busy.
       const c = state.home.target, lim = state.panLimit ?? state.home.r * 0.9, t = controls.target;
       const off = t.clone().sub(c);
       if (off.length() > lim + 0.01) { off.setLength(lim); t.copy(c).add(off); }
@@ -488,9 +460,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     }
     if (viewMoved(false)) requestRender();
   });
-  // OrbitControls (0.160) re-clamps its target on every update, and for some coordinates that rounds back
-  // and forth by ~1e-16; it then reports a change forever and rendering would never go idle. Motion below
-  // a micrometre counts as none. `commit` = remember this view as the last one checked.
+  // OrbitControls 0.160 reports float noise as change forever, so motion below a micrometre counts as none.
   const seen = { p: new THREE.Vector3(NaN, NaN, NaN), t: new THREE.Vector3(), q: new THREE.Quaternion() };
   // Notice a camera move and update the callouts that depend on it.
   function viewMoved(commit = true) {
@@ -617,11 +587,10 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   // Set a material's glow, if it can glow.
   function emissive(m, v) { if (m.emissive) m.emissiveIntensity = v; }
+  // How dim a category's room should be.
   const dimTarget = (z) => (state.selected && state.selected !== z && state.mode !== 'exterior' ? (z === 'records' ? 0.5 : DIM) : 0);
 
-  // context buildings between the camera and the selected building fade out
-  // (sight lines to the building's middle and top, and in the cutaway to the room stack's bottom, middle
-  // and the focused room, so even a low neighbour in front of the opening fades)
+  // Neighbours between the camera and the building (or the cutaway rooms) fade out.
   const ray = new THREE.Ray(), hitPt = new THREE.Vector3(), focusPts = [];
   // Fade the neighbouring buildings that stand between the camera and this one.
   function fadeContext() {
@@ -653,9 +622,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       m.material = mat(hidden ? 'contextFaded' : 'context');
       m.children[0].material = mat(hidden ? 'contextEdgeFaded' : 'contextEdge');
       m.castShadow = !hidden;
-      // A faded neighbour is drawn as ONE translucent layer: a depth-only pass first, then its colour only
-      // where it is the nearest surface. Without it, overlapping neighbours (and each one's own back walls)
-      // stack up into darker, patchy translucent shapes over the building.
+      // A faded neighbour draws as one translucent layer (depth pass first), so overlaps don't darken.
       if (hidden && !m.userData.depth) {
         const d = new THREE.Mesh(m.geometry, mat('contextDepth'));
         d.raycast = () => {};
@@ -720,11 +687,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     }
   }
 
-  // ---- findings: what each concern points at -------------------------------------------------------------
-  // A finding (one inspection item of the selected category) points at its target (ITEM_TARGETS): a room
-  // object, a site object or area, a façade piece, or its record tile. Findings that share a target share
-  // one callout. The target gets a solid outline in the category's severity colour (dashed for an
-  // illustrative area), drawn unlit so the colour reads the same as the swatch in the panel.
+  // Each finding points at its target, outlined in the category's colour (dashed for an illustrative area).
   const EDGES = [];
   for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if ([1, 2, 4].includes(i ^ j)) EDGES.push([i, j]);
   const outlineRoot = new THREE.Group();
@@ -772,14 +735,14 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     return out;
   }
   const ndcV = new THREE.Vector3();
+  // Whether a point is on screen, inside a margin.
   const onScreen = (p, m = 0.04) => { ndcV.copy(p).project(camera); return ndcV.z < 1 && Math.abs(ndcV.x) < 1 - m && Math.abs(ndcV.y) < 1 - m; };
-  // the façade piece a callout points at: the one it already points at while that stays in view and faces
-  // the reader (so the line doesn't hop between windows as the camera moves), else the best-facing piece
-  // nearest the middle of the view
+  // Keeps a callout on the same façade piece while it stays visible, so the line doesn't hop between windows.
   function pickFacade(key) {
     const list = state.building.facadeTargets[key] ?? [];
     if (!list.length) return null;
     camDir.copy(camera.position).sub(controls.target).setY(0).normalize();
+    // Whether a façade piece faces the camera and isn't in the cutaway.
     const faces = (t) => t.normal.dot(camDir) > 0.25 && !inNotch(t.center);
     const cur = list[state.facadePick[key]];
     if (cur && faces(cur) && onScreen(cur.anchor) && !occluded(cur.anchor)) return cur;
@@ -815,6 +778,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.facadePick[key] = bi;
     return list[bi];
   }
+  // Whether a target is a representative area.
   const isAreaKey = (key) => key === 'corridor' || key === 'yard' || key === 'amenity';
   const tileTargets = new Map();
   // the world-space box a target key stands for (null when this building has no such object)
@@ -829,9 +793,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
         if (!mesh) return null;
         state.sheet.updateMatrixWorld(true);
         const m = mesh.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(1.25, 1.25, 4));   // a little outside the tile
-        // the line ends on the tile's right edge, below its rating badge, so the marker covers neither the
-        // icon, the name nor the badge
-        // (both side edges: the callout takes the one on the outer side of the board, see placeLabels)
+        // A tile's callout ends on its outer edge below the badge, covering neither icon, name nor badge.
         tileTargets.set(col, { ...cornersTarget(THREE, m), anchor: new THREE.Vector3(0.4, -0.06, 0).applyMatrix4(m), tile: true,
           edges: [new THREE.Vector3(-0.4, -0.06, 0).applyMatrix4(m), new THREE.Vector3(0.4, -0.06, 0).applyMatrix4(m)] });
       }
@@ -842,18 +804,19 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     if (b.facadeTargets[key]) return pickFacade(key);
     return null;
   }
-  // where a target's line may end: its anchor, and for an area (the lawn, the corridor) points toward each end
-  // too, so the line still finds it when part of the area is round a corner
+  // Where a target's line may end: its anchor, plus points toward each end for an area.
   function anchorsOf(t) {
     const a = t.anchor ?? t.center;
     if (!t.area) {
-      // an object: its anchor, then its centre and points toward each side of it, for when the anchor is
-      // hidden from this view (the top of a rail behind the slab edge above the opening)
+      // An object's anchor, then its centre and sides, for when the anchor is hidden.
       if (t.tile || t.normal || !t.corners || !t.center) return [a];     // (a façade piece: its outer face only)
+      // A point toward one side of an object.
       const side = (i) => t.center.clone().lerp(t.corners[i].clone().lerp(t.corners[i ^ 2], 0.5), 0.55);
       return [a, t.center, side(0), side(1), side(4), side(5)];
     }
+    // The middle of one end of an area.
     const end = (bit) => t.corners.filter((_, i) => !!(i & 1) === bit).reduce((c, p) => c.add(p), new THREE.Vector3()).multiplyScalar(0.25);
+    // Moves a point to the anchor's height.
     const top = (p) => p.setY(a.y);
     return [a, top(a.clone().lerp(end(false), 0.6)), top(a.clone().lerp(end(true), 0.6))];
   }
@@ -879,8 +842,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.groups = new Map();
     for (const f of state.findings) {
       if (!f.target) continue;
-      // an object this building doesn't have drawn (an amenity not on record, or one that didn't fit):
-      // the finding points at its representative area instead, and says so
+      // An amenity not drawn points at its representative area, and the callout says so.
       let target = f.target, stand = false;
       if (f.fallback && state.building && !hasTarget(f.target, f.col)) { target = f.fallback; stand = true; }
       const key = `t:${target}${target === 'tile' ? `:${f.col}` : ''}${stand ? ':stand' : ''}`;
@@ -965,9 +927,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     raycaster.far = Math.max(0, d - 0.25);
     return raycaster.intersectObjects([b.facadeRoot, b.roofRoot], true).some(blocks);
   }
-  // The board can't be read in place: part of it is behind the building, off the canvas, or it is too small.
-  // `was`: the overlay is showing now; coming back to the 3D board then needs a clearly better view, so the
-  // two never flicker back and forth at the threshold
+  // Whether the board can't be read in place, with a margin so it doesn't flicker with the overlay.
   function boardHidden(w, h, was = false) {
     const pts = boardPoints();
     if (!pts.length) return false;
@@ -998,8 +958,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     raycaster.far = d - 0.6;
     return raycaster.intersectObjects([b.facadeRoot, b.roofRoot], true).some(blocks);
   }
-  // does a ray hit hide what's behind it? Only geometry that is drawn: the raycaster also reports hidden
-  // objects (a façade storey switched off), faded ones and parts the cut clips away
+  // Whether a ray hit hides what is behind it, counting only geometry that is actually drawn.
   function blocks(h) {
     // (a ray grazing the edge of the opening crosses a sliver of façade a few centimetres thick: that hides nothing)
     if (!shown(h.object) || inNotch(h.point, 0.15)) return false;
@@ -1015,17 +974,14 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     const ext = projectedExtent();
     const items = [];
     const P = state.palette;
-    // the inspection board, when it is the category chosen but can't be read in place: shown whole in an
-    // overlay inside the viewer, with a line to where it stands
+    // Shows the board in the overlay when Records is chosen but the 3D board can't be read.
     const wantBoard = state.selected === 'records' && !!state.sheet?.visible;
-    // (the margin against flicker holds only for a decision made with the camera still: one made mid-flight
-    // is taken again once the camera lands)
+    // The flicker margin applies only to decisions made with the camera still.
     const flying = tweens.has('camera');
     const was = !!state.boardOverlay && !state.overlayInFlight;
     state.boardOverlay = wantBoard && boardHidden(w, h, was);
     state.overlayInFlight = flying;
-    // one board at a time: the 3D board steps aside while the overlay shows it (its leader to the façade
-    // stays, so the overlay's line still ends where the board stands)
+    // One board at a time: the 3D board hides while the overlay shows.
     const board3d = state.sheet?.userData.board;
     if (board3d && board3d.visible === state.boardOverlay) { board3d.visible = !state.boardOverlay; requestRender(); }
     let boardAnchor = null;
@@ -1040,8 +996,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       const l = state.labels[zone];
       if (!l) continue;
       const hot = zone === state.hover, sel = zone === state.selected;
-      // One annotation at a time, so the building stays the focus: the selected category, or whatever is
-      // hovered. The category list beside the model names every category; nothing else floats over it.
+      // One label at a time, the selected category or whatever is hovered, so the building stays the focus.
       const show = sel || hot;
       const p = show ? anchorOf(zone) : null;
       let x = 0, y = 0, visible = false;
@@ -1063,15 +1018,14 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       let x = 0, y = 0, visible = false;
       let side;
       if (g.target === 'tile' && state.boardOverlay) {
-        // the board is shown in the overlay: its tile is outlined and named in the board's own caption, so no
-        // line is drawn across the other tiles
+        // In the overlay the tile is outlined and named in the caption, so no line crosses the other tiles.
         g.why = 'in-board';
         const c = boardView.tileCentre(f.col);
         if (c) [x, y] = c;
       } else if (g.target === 'tile' && targetBoxes('tile', f.col)?.edges) {
-        // a tile on the 3D board: its callout goes on the side of the board the tile is on, and the line ends
-        // on the tile's outer edge, so it crosses as few other tiles as possible
+        // A 3D tile's callout goes on its side of the board and ends on the tile's outer edge.
         const t = targetBoxes('tile', f.col);
+        // Projects a point to canvas pixels.
         const px = (p) => { v.copy(p).project(camera); return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h, v.z]; };
         let bx = 0; const bp = boardPoints().slice(0, 8);
         for (const p of bp) bx += px(p)[0] / bp.length;
@@ -1124,9 +1078,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   }
   // Replace the category labels and redraw.
   function setLabels(labels) { state.labels = labels; requestRender(); }
-  // projected extent of the visible model, 0..1 of the canvas (y down)
-  // (in Focus on a room, the room is the subject: its label goes beside the room, not beside a building
-  // that fills the whole canvas, where it would be pushed back over the model)
+  // The visible model's extent on the canvas; in Focus on a room, the room's extent.
   function projectedExtent() {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const room = state.mode === 'focus' && state.cut?.slots.find((s) => s.zone === state.selected);
@@ -1158,8 +1110,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
   // The name of an object's material (its part of the building).
   function materialName(o) { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m.userData.name; }
   let hotItem = null;
-  // a rated object answers to the pointer while its colours show: a room's in the open cutaway, the
-  // façade's while the exterior is the category chosen
+  // A rated object answers to the pointer only while its colours show.
   const liveSpot = (u) => (u?.spot && state.spots.get(u.spot)?.items.length && (!u.facade || state.selected === 'exterior') ? u.spot : null);
   // Highlight what the pointer is over and report it to the page.
   function setHover(zone, ev, item = null, spot = null) {
@@ -1201,7 +1152,9 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     }
   }
   let down = null, moveFrame = 0, lastMove = null, clickTimer = 0;
+  // Remembers where a press started.
   const onDown = (ev) => { down = { x: ev.clientX, y: ev.clientY }; };
+  // Treats a press that didn't drag as a click, selecting the tile, object or category under it.
   const onUp = (ev) => {
     if (!down) return;
     const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
@@ -1217,6 +1170,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
       else onSelect(z && z === state.selected ? null : z);
     }, 230);
   };
+  // Flies the camera toward the double-clicked point.
   const onDbl = (ev) => {
     clearTimeout(clickTimer);
     const h = hitAt(ev);
@@ -1224,13 +1178,16 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     state.atHome = false;
     moveTo(h.point, Math.max(controls.minDistance, camera.position.distanceTo(controls.target) * 0.6), null, null);
   };
+  // Highlights what the pointer is over.
   const onMove = (ev) => {
     if (ev.pointerType === 'touch' || down) return;
     lastMove = ev;
     if (moveFrame) return;
     moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (!lastMove) return; const u = hitAt(lastMove)?.object.userData; setHover(u?.zone ?? null, lastMove, u?.item ?? null, liveSpot(u)); });
   };
+  // Clears the hover highlight.
   const onLeave = () => setHover(null);
+  // Reports a lost WebGL context.
   const onLost = (e) => { e.preventDefault(); onContextLost?.(); };
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointerup', onUp);
@@ -1282,6 +1239,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     setSpots,
     setStatuses(s) { state.statuses = { ...s }; kit.applyPalette(state.palette, state.statuses); requestRender(); },
     setLabels,
+    // Selects a category on the model.
     setSelected(zone) {
       if (zone === state.selected) return;
       state.selected = zone;
@@ -1301,6 +1259,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     focus(zone) { focusZone(zone ?? state.selected); },
     // Reset view always brings the whole building back (the selection stays highlighted)
     reset() { frameHome(true, 'none'); },
+    // Turns the camera around the building by this many degrees.
     rotate(deg) {
       const s = currentSpherical();
       state.atHome = false;
@@ -1315,6 +1274,7 @@ export function createXrayScene(container, { onSelect, onHover, onItem, onItemHo
     hover: (z) => setHover(z),
     hoverItem,
     render: requestRender,
+    // Stops drawing and releases the scene.
     dispose() {
       state.disposed = true;
       cancelAnimationFrame(frame);

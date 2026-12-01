@@ -1,9 +1,4 @@
-/* "Beyond the Score": a full-screen, zero-scroll guided story.
-   One shell at every step: the shared header, then a stage that fills the rest of the viewport.
-   The visual (map, X-Ray, comparison or a full-stage chart) owns the stage; a compact caption floats
-   in one fixed safe area (bottom-left; a bottom sheet on phones) and every visual keeps clear of it.
-   The caption's size is measured into --cap-w / --cap-h (story/controller.js), so nothing is guessed.
-   Only optional detail views (an analysis layer, a category's item list) may scroll, inside themselves. */
+/* The story fills the screen without scrolling: a stage for the visual and a caption in one fixed safe area. */
 
 body.is-story { --gut: var(--space-5); --safe-left: calc(var(--cap-w, 380px) + var(--gut) * 2); --safe-bottom: var(--gut); }
 body.is-story .atlas-main { grid-template-columns: minmax(0, 1fr); position: relative; }
@@ -55,8 +50,7 @@ body.is-story .story-visual { width: 100%; max-width: 1040px; height: 100%; max-
 .story-visual-title { font-size: var(--text-base); font-weight: var(--weight-semibold); color: var(--ink-2); margin-bottom: var(--space-3); }
 .story-visual svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 svg .story-band { fill: var(--accent-soft); }
-/* Step 2: the chart arrives plain, then its highlights (the middle-half band, the median bar and their labels)
-   come in once it is on screen. Display › Reduced motion turns these off with every other animation. */
+/* Story step 2: the chart arrives plain, then its highlights come in (off with reduced motion). */
 .story-view .story-band, .story-view .story-reveal { animation: story-reveal 420ms 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .story-view .story-median { animation: story-median 420ms 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @keyframes story-reveal { from { opacity: 0; } to { opacity: 1; } }

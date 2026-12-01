@@ -1,15 +1,11 @@
-// Ward comparison (an analysis layer of the Explore map): the share of each ward's buildings in the
-// citywide lowest 10%, as a ranked list against the citywide share. It is the text-and-keyboard
-// equivalent of the ward choropleth; selecting a row selects that ward on the map.
-// The map itself is ../atlas/map.js.
+// Ward comparison: each ward's share of lowest-10% buildings as a ranked list, the keyboard equivalent of the ward map.
 
 import { wardLowShares } from '../model.js';
 import { SMALL_WARD, CLASS_LABELS, wardChoropleth } from '../atlas/logic.js';
 import { pct, fmt, esc, setFinding } from '../ui.js';
 import { snapshot, play } from '../chart-motion.js';
 
-// The ranking fills the panel a page at a time (rows stay readable and easy to select); a selected ward
-// brings its page into view. The map beside it shows every ward at once.
+// The ranking is paged to fit the panel, and a selected ward brings its page into view.
 let wardPage = 0, pagedWard = null, pagerWired = false, lastCtx = null;
 const WARD_ROW = 26;
 

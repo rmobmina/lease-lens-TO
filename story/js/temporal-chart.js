@@ -1,15 +1,21 @@
-// Temporal chapter — rendering + interaction. All numbers come from TEMPORAL.build() (temporal-data.js).
-// Shared helpers reused from shared/js/charts.js: LLC.tip (tooltip), LLC.fmt, LLC.hash.
+// Draws the temporal prototype's charts and controls from TEMPORAL.build().
 
 (() => {
   const { tip, fmt, hash } = window.LLC;
+  // The CSS colour for a direction of change.
   const color = (dir) => `var(--${dir})`;
+  // A score as text, with one decimal only when needed.
   const fmtScore = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  // A change in score as signed text, or "no change".
   const fmtDelta = (d) => (d === 0 ? 'no change' : `${d > 0 ? '+' : '−'}${fmtScore(Math.abs(d))}`);
   const parse = d3.timeParse('%Y-%m-%d');
+  // A date as "1 Jan 2025".
   const longDate = (s) => d3.timeFormat('%-d %b %Y')(parse(s));
+  // A date as "Jan 2025".
   const monthYear = (s) => d3.timeFormat('%b %Y')(parse(s));
+  // A change as a number of points.
   const pts = (d) => `${fmtScore(Math.abs(d))} point${Math.abs(d) === 1 ? '' : 's'}`;
+  // Words for a change's direction, styled by direction.
   const dirWords = (c) => (c.dir === 'same' ? '<span class="eq">the same score</span>' : `<span class="${c.dir === 'higher' ? 'hi' : 'lo'}">${pts(c.delta)} ${c.dir}</span>`);
 
   const state = { mode: 'all', selected: null, hoverBin: null };
@@ -140,6 +146,7 @@
     if (!slope.lines) return;
     const test = MODES[state.mode].test;
     const bin = state.hoverBin;
+    // Whether a change is in the current filter and bin.
     const inFocus = (c) => test(c) && (bin == null || binOf(c.delta) === bin);
     const focusing = state.mode !== 'all' || bin != null;
     slope.lines.attr('stroke', (c) => (focusing ? 'var(--faded)' : color(c.dir)))
@@ -179,6 +186,7 @@
 
   // ---------------------------------------------------------------- change histogram
   const CLAMP = 30;
+  // The histogram bin for a change, clamped at the ends.
   const binOf = (d) => Math.max(-CLAMP, Math.min(CLAMP, d > 0 ? Math.ceil(d) : d < 0 ? Math.floor(d) : 0));
   const hist = {};
   // Draw the histogram of score changes.
@@ -203,6 +211,7 @@
       .call(d3.axisBottom(x).tickValues(tickKeys).tickSize(3).tickFormat((k) => (k === -CLAMP ? '≤ −30' : k === CLAMP ? '≥ +30' : k > 0 ? `+${k}` : k === 0 ? '0' : `−${-k}`)));
     svg.append('text').attr('x', (m.left + W - m.right) / 2).attr('y', H - 6).attr('text-anchor', 'middle').style('fill', 'var(--ink-2)').text('Points gained or lost (latest − first)');
 
+    // The direction a histogram bin stands for.
     const binDir = (k) => (k > 0 ? 'higher' : k < 0 ? 'lower' : 'same');
     const data = keys.map((k) => ({ k, n: counts.get(k) || 0 }));
     hist.bars = svg.append('g').selectAll('rect').data(data).join('rect')
@@ -261,6 +270,7 @@
     document.getElementById('bldg-list').innerHTML = [...index.keys()].filter((k) => !/^\d+$/.test(k)).sort()
       .map((k) => `<option value="${k}"></option>`).join('');
     const input = document.getElementById('bldg-search');
+    // Finds the building typed in the search box and selects it.
     const go = () => {
       const q = input.value.trim().toUpperCase();
       if (!q) return select(null);
@@ -292,6 +302,7 @@
   // ---------------------------------------------------------------- table view
   function drawTable() {
     const s = D.summary;
+    // One table row for a group of changes.
     const row = (label, g) => `<tr><td>${label}</td><td class="num">${fmt.n(g.n)}</td><td class="num">${fmt.pct(g.higher.pct)}</td><td class="num">${fmt.pct(g.same.pct)}</td><td class="num">${fmt.pct(g.lower.pct)}</td><td class="num">${fmtDelta(+g.meanDelta.toFixed(1))}</td></tr>`;
     document.getElementById('table-view').innerHTML = `<table class="data"><caption class="sr-only">Direction of score change by first score</caption>
       <thead><tr><th>First score</th><th class="num">Buildings</th><th class="num">Higher</th><th class="num">Same</th><th class="num">Lower</th><th class="num">Avg change</th></tr></thead>

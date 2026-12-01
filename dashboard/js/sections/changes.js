@@ -1,6 +1,4 @@
-// Q4: When a building is inspected again, does its overall score usually improve?
-// Split bar = share of re-inspections that went up / stayed the same / went down.
-// Histogram = how large those changes were.
+// Re-inspection analysis: the share of re-inspections that went up, stayed the same or went down, and how large the changes were.
 
 import { changeSummary } from '../model.js';
 import { tip, pct, fmt, signed, svgIn, cssVar, empty, setFinding, chartHeight } from '../ui.js';
@@ -39,6 +37,7 @@ export function renderChanges(ctx, state) {
   const H = chartHeight(box);
   const { svg, width } = svgIn(box, H, `Histogram of score changes between consecutive evaluations, ${fmt.n(s.n)} re-inspections.`);
   const m = { top: 28, right: 16, bottom: 46, left: 52 };
+  // Clamps a change to the histogram's range.
   const clamp = (v) => Math.max(-CLIP, Math.min(CLIP, v));
   const counts = d3.rollup(pairs, (v) => v.length, (p) => clamp(p.delta));
   const bins = d3.range(-CLIP, CLIP + 1).map((k) => ({ k, n: counts.get(k) ?? 0 }));
@@ -56,6 +55,7 @@ export function renderChanges(ctx, state) {
   svg.append('text').attr('class', 'axis-title').attr('x', (m.left + width - m.right) / 2).attr('y', H - 8).attr('text-anchor', 'middle').text('Change in score at re-inspection (points)');
   svg.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -(m.top + H - m.bottom) / 2).attr('y', 14).attr('text-anchor', 'middle').text('Re-inspections');
 
+  // The colour for a change's direction.
   const colorOf = (k) => (k > 0 ? C.up : k < 0 ? C.down : C.flat);
   const bars = svg.append('g').selectAll('rect').data(bins.filter((b) => b.n > 0)).join('rect')
     .attr('data-k', (b) => b.k).attr('data-bar', '')
@@ -82,8 +82,7 @@ export function renderChanges(ctx, state) {
   }
 
   const months = Math.round(s.medianDays / 30.4);
-  // The split bar above already gives the up / same / down shares, so the finding adds what it can't show:
-  // how big the typical change is.
+  // The finding adds what the split bar can't show: how big the typical change is.
   const within10 = pct(pairs.filter((p) => Math.abs(p.delta) <= 10).length / s.n);
   setFinding('q4-takeaway', state.start === 'low' ? {
     value: `${signed(s.median)}`,

@@ -1,7 +1,4 @@
-// "Is this score still current?" One building's evaluations over time (D3).
-// Points are connected only within one scoring system; the change shown for each point is
-// against the previous evaluation in the SAME system. Selecting a point shows that inspection
-// in the X-Ray above (every evaluation in the data has item-level ratings).
+// One building's score history: points join only within one scoring system, and each change is against the previous evaluation in that system.
 
 import { timelineSegments, trendSummary } from '../xray-model.js';
 import { tip, esc, formatDate, signed, cssVar, anchorEvent } from '../ui.js';
@@ -9,24 +6,13 @@ import { reducedMotion } from '../motion.js';
 
 const SYSTEM = { pre: '2017 – 2023 system', cur: '2023 – now system' };
 
-// `where` names what a point opens, so the same chart reads correctly beside the map ('inMap': the
-// point opens the X-Ray) and inside the X-Ray ('inXray': it replaces the inspection shown above).
+// Words for what selecting a point does, beside the map or inside the X-Ray.
 const WORDS = {
   inXray: { shown: 'Shown in the X-Ray above.', pick: 'Click to show this inspection in the X-Ray.', aShown: ' Shown in the X-Ray.', aPick: ' Press Enter to show it in the X-Ray.', group: 'Enter to show one in the X-Ray' },
   inMap: { shown: 'The latest evaluation, shown on the map.', pick: 'Click to inspect this evaluation in the X-Ray.', aShown: ' Shown on the map.', aPick: ' Press Enter to inspect it in the X-Ray.', group: 'Enter to inspect one in the X-Ray' },
 };
 
-// Two ways to use a point:
-//   onPick(uid)    a point opens that evaluation at once (beside the map, in the story).
-//   onSelect(uid)  a point becomes the chart's selection (Building Explorer History): a ring moves to it and the
-//                  page shows what was picked, with its own "Inspect this evaluation" action. ← → move between points.
-// summary: false leaves the headline to the page (the Explorer writes its own).
-// legendInside: the given height includes the legend (the chart fills a fixed box); otherwise the legend adds to it.
-//
-// Annotations: the score above each marker, the change from the previous evaluation IN THE SAME SYSTEM below it.
-// Which scoring systems the building has are named in a compact legend above the plot (never inside it). Labels
-// that would overlap give way by priority (the selected or shown point, then the latest, then the most recent);
-// a hidden label's exact value is still in the point's tooltip (hover, focus, tap) and its accessible name.
+// Draws the history chart; onPick opens a point at once, onSelect makes it the selection, and overlapping labels give way by priority.
 export function renderTimeline(box, { points, shown, era, P, systemChange, onPick, onSelect, selected = null, where = 'inXray', height: fixedH = 230, brief = false, summary: withSummary = true, legendInside = false }) {
   const W = onSelect ? { ...WORDS[where], shown: 'The inspection shown in the Inspection view.', pick: 'Select to see this evaluation.', aShown: ' Shown in the Inspection view.', aPick: '', group: 'Enter to select one' } : WORDS[where];
   box.innerHTML = '';
@@ -103,6 +89,7 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
   });
 
   const accent = cssVar('--ink'), select = cssVar('--select'), muted = cssVar('--muted'), surface = cssVar('--surface');
+  // A point's colour: the accent for the current system, muted for the other.
   const colorOf = (p) => (p.era === era ? accent : muted);
   for (const s of timelineSegments(points)) {
     svg.append('path').datum(s.points).attr('fill', 'none').attr('stroke', colorOf(s.points[0])).attr('stroke-width', s.points[0].era === era ? 2 : 1.25)
@@ -111,6 +98,7 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
   }
 
   const latestInEra = points.filter((p) => p.era === era).at(-1);
+  // Whether a point is the selected one.
   const isSel = (p) => (onSelect ? p.rec.uid === selected : p.rec === shown);
   const g = svg.append('g').selectAll('g').data(points).join('g')
     .attr('class', (p) => `xr-tl-pt${isSel(p) ? ' is-shown' : ''}${p.rec === shown ? ' is-current' : ''}`)
@@ -119,7 +107,7 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
     .attr('aria-pressed', (p) => String(isSel(p)))
     .attr('aria-label', (p) => `${formatDate(p.rec.date)}, score ${p.rec.score}, ${SYSTEM[p.era]}. ${deltaText(p)}${p === latestInEra ? ' Latest in this system.' : ''}${p.rec === shown ? W.aShown : W.aPick}`);
   g.append('circle').attr('r', 16).attr('fill', 'transparent'); // generous hit target
-  // the selection ring: one element that travels to the chosen point (Explorer), or a ring per shown point
+  // The selection ring: one that travels to the chosen point, or a ring per shown point.
   let ring = null;
   if (onSelect) {
     const at = points.find(isSel);
@@ -134,13 +122,16 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
     .attr('aria-hidden', 'true').text((p) => p.rec.score);
   g.filter((p) => p.delta != null).append('text').attr('class', 'xr-tl-delta annot-sub').attr('y', onSelect ? 19 : 14).attr('dy', '0.71em').attr('text-anchor', 'middle')
     .attr('aria-hidden', 'true').text((p) => (p.delta === 0 ? '±0' : signed(p.delta)));
+  // Places the labels so none overlap.
   const layoutLabels = () => placeLabels(g, points, { bounds: [0, width], priority: (p) => (isSel(p) ? 3 : p.rec === shown ? 2 : p === latestInEra ? 1 : 0) });
   layoutLabels();
   if (ring) ring.raise();
 
+  // The tooltip for one point.
   const html = (p) => `<div class="tt-title">${p.rec.score} / 100</div><div class="tt-sub">${formatDate(p.rec.date)} · ${SYSTEM[p.era]}</div>
     <dl><dt>Change</dt><dd>${deltaText(p)}</dd></dl><p class="tt-hint">${p.rec === shown ? W.shown : W.pick}</p>`;
   const reduced = reducedMotion();
+  // Selects or opens a point.
   const choose = (p) => {
     tip.hide();
     if (!onSelect) { onPick(p.rec.uid); return; }
@@ -168,9 +159,7 @@ export function renderTimeline(box, { points, shown, era, P, systemChange, onPic
     });
 }
 
-// Show every label that fits; where two would overlap, the lower-priority one (then the older one) is hidden. A
-// label near either edge is shifted inward rather than cut off. Hidden labels' values stay in the tooltip and
-// the point's accessible name.
+// Shows every label that fits, hiding lower-priority ones that overlap and shifting edge labels inward.
 function placeLabels(g, points, { bounds: [lo, hi], priority }) {
   // each label's own spot (score above, change below), then beside the marker if that spot is taken
   const labels = [];
@@ -193,6 +182,7 @@ function placeLabels(g, points, { bounds: [lo, hi], priority }) {
       labels.push({ t, p, i, score, ox, oy, w: b.width, h: b.height, top: b.y - home.y, spots });
     });
   });
+  // A label's box on screen.
   const boxOf = (L, s) => {
     const left = L.ox + s.x - (s.anchor === 'middle' ? L.w / 2 : s.anchor === 'end' ? L.w : 0);
     let dx = 0;
@@ -202,6 +192,7 @@ function placeLabels(g, points, { bounds: [lo, hi], priority }) {
   const dots = [];
   // other markers (with their selection ring) are obstacles: a label never sits on another point
   g.each(function (p) { const m = this.transform.baseVal.consolidate()?.matrix; const r = priority(p) >= 2 ? 14 : 7; if (m) dots.push({ p, l: m.e - r, r: m.e + r, t: m.f - r, b: m.f + r }); });
+  // Whether two label boxes overlap.
   const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
   labels.sort((a, b) => priority(b.p) - priority(a.p) || (b.score - a.score) || b.i - a.i);
   const kept = [];

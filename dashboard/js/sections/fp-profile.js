@@ -1,14 +1,4 @@
-// By category: the comparison at a glance, as mirrored 100% bars.
-//
-// One row per inspection category (the same five as the Building X-Ray). The first building's bar runs LEFT from the
-// centre, the second's RIGHT, with the category named between them. Each bar is that category's rated items split by
-// mark, worst at the centre: 0, 1, 2, 3 (on the older system 1, 2, 3–4, 5). So the low marks line up for comparison,
-// and the items rated just under the top mark show where a building with no low mark lost its points. Counts sit in
-// the segments and beside each bar; N/A and missing ratings are never counted, and a category with nothing rated says
-// "No rated items" instead of drawing an empty scale.
-//
-// Selecting a category opens its items in "Every item" (onArea). The rows are fitted to the panel by the caller
-// (fp-fit.js) and paged if they don't fit.
+// Draws By category: mirrored bars per category, worst ratings at the centre, so low marks line up across the two buildings.
 
 import { esc, titleCase, tip, anchorEvent } from '../ui.js';
 import { pairedProfile, RATING_STEPS } from '../fingerprint-model.js';
@@ -23,8 +13,11 @@ export function renderProfile(box, pa, pb, { onArea } = {}) {
   const { rows } = pairedProfile(pa, pb);
   const twoSystems = pa.era !== pb.era;
 
+  // A building's address in title case.
   const name = (p) => esc(titleCase(p.rec.address));
+  // A category's ratings in words, for screen readers.
   const spoken = (g, p) => (g.rated ? RATING_STEPS.filter((k) => g.mix[k]).map((k) => `${g.mix[k]} rated ${MARK[p.era][k]}`).join(', ') : 'no rated items');
+  // One building's bar for a category.
   const cell = (r, slot) => {
     const g = r[slot], p = slot === 'a' ? pa : pb;
     const segs = g.rated ? RATING_STEPS.filter((k) => g.mix[k]).map((k) =>
@@ -58,7 +51,9 @@ export function renderProfile(box, pa, pb, { onArea } = {}) {
   });
   // hover anywhere on a row (or focus its category button) for both buildings' numbers
   const byKey = new Map(rows.map((r) => [r.key, r]));
+  // One building's line in a category tooltip.
   const line = (p, g) => `<dt>${name(p)}</dt><dd>${spoken(g, p)}</dd>`;
+  // The tooltip for a category row.
   const tipHtml = (r) => `<div class="tt-title">${esc(r.label)}</div><dl>${line(pa, r.a)}${line(pb, r.b)}</dl><div class="tt-sub">Select to see its items</div>`;
   table.querySelectorAll('.pf-row').forEach((tr) => {
     const r = byKey.get(tr.dataset.key), btn = tr.querySelector('.pf-row-btn');

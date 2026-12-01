@@ -1,12 +1,4 @@
-// Building X-Ray: where the inspection board (the Safety and records sheet) stands. Pure 2D maths on the
-// data-frame footprint (x = east, y = north), no Three.js or DOM, so it runs (and is tested) in Node.
-//
-// The board stands on the street side of the main wing, its width along the wing. A spot is usable only if
-// the WHOLE board is clear of the building by `clearance` (balconies, canopies and bands stand ~1.5 m proud
-// of the sourced footprint), clear of neighbouring massing and the paths, on the site base, and open to the
-// street: sight lines from every part of the board out to the street, straight and turned up to `fan` (~40°), must
-// not cross the building. That last test keeps the board out of a recess between two wings, where a
-// projecting wing would hide part of it from any camera in front of it.
+// Where the inspection board stands: on the street side, clear of the building, neighbours and paths, and out of recesses (pure 2D, tested in Node).
 
 import { pointInPoly } from './footprint.js';
 
@@ -41,6 +33,7 @@ export function boardSamples(at, along, half = BOARD.half, step = 0.4) {
 
 // Is the board at `at` usable? (see the header). Returns false or the smallest clearance found.
 export function boardFits({ at, along, out, bodies, context = [], avoid = [], onSite = () => true, half = BOARD.half, clearance = BOARD.clearance }) {
+  // Whether a point is inside the building.
   const inBody = (x, y) => bodies.some((m) => pointInPoly(x, y, m.rings));
   const pts = boardSamples(at, along, half);
   for (const [x, y] of pts) {
@@ -60,9 +53,7 @@ export function boardFits({ at, along, out, bodies, context = [], avoid = [], on
   return true;
 }
 
-// The board's place: stepping out from the wing's centre line at each offset in turn (`offsets`, metres
-// along `along` from `origin`), the nearest distance from the façade where it fits. Falls back to the first
-// offset at the first margin (the old placement) if nothing fits. Returns { at, wall, ang, fits }.
+// Steps out from the wing at each offset to the nearest spot where the whole board fits, and returns its place.
 export function placeBoard({ origin, along, out, offsets, margins = [2.6, 3.4, 4.5, 6, 8], ...rest }) {
   const ang = Math.atan2(along[1], along[0]);
   for (const du of offsets) {
@@ -72,8 +63,7 @@ export function placeBoard({ origin, along, out, offsets, margins = [2.6, 3.4, 4
       if (boardFits({ at, along, out, ...rest })) return { at, wall, ang, fits: true };
     }
   }
-  // Nothing on the street face: every side of the building's convex outline instead (a side of the hull
-  // never faces into a recess), preferring sides that face the street and spots near the wall.
+  // If nothing fits on the street face, tries every side of the building's convex outline.
   const hit = placeOnHull({ out, margins, ...rest });
   if (hit) return hit;
   const wall = exitPoint(rest.bodies, origin[0] + along[0] * offsets[0], origin[1] + along[1] * offsets[0], out[0], out[1]);
@@ -100,8 +90,7 @@ export function placeOnHull({ hull = [], out, margins = [2.6, 3.4, 4.5, 6, 8], h
       const base = nx * out[0] + ny * out[1] - m * 0.04 - Math.abs(t - 0.5) * 0.1;
       if (base <= bestScore) continue;
       if (!boardFits({ at, along, out: o, half, ...rest })) continue;
-      // the leader line meets the nearest wall straight behind the board (or the outline's edge); a board
-      // standing far from any wall (in front of a recess) reads as unrelated, so near walls score higher
+      // The leader line meets the nearest wall behind the board; nearer walls score higher.
       let wall = [ex, ey], gap = 40;
       for (let d = 0; d < 40; d += 0.25) {
         const x = at[0] - nx * d, y = at[1] - ny * d;

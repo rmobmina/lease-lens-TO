@@ -4,7 +4,11 @@ A visual guide to Toronto’s rental building inspections, created by Reena Obmi
 
 It draws on the City of Toronto’s **RentSafeTO** apartment building evaluations to help renters explore inspection scores, see which items need attention, and track how scores change over time.
 
-**[Explore the Application →](https://lease-lens-flame.vercel.app/dashboard/)**
+**[Explore the Application →](https://lease-lens-flame.vercel.app/dashboard/)** · **[▶ Watch the project video](https://youtu.be/6BDoYHAGhUI)** · **[Data dictionary](DATA_DICTIONARY.md)**
+
+[![LeaseLens project video on YouTube](https://img.youtube.com/vi/6BDoYHAGhUI/hqdefault.jpg)](https://youtu.be/6BDoYHAGhUI)
+
+*The project video: a walkthrough of the story and the main features (opens on YouTube).*
 
 ![LeaseLens homepage: the headline ‘Your next home is more than a score.’ beside an architectural line drawing of downtown Toronto, with evaluated rental buildings drawn in blue](docs/screenshots/homepage.webp)
 
@@ -28,6 +32,7 @@ It draws on the City of Toronto’s **RentSafeTO** apartment building evaluation
    - [Use the website](#use-the-website)
    - [Run it on your own computer](#run-it-on-your-own-computer)
    - [Run the checks](#run-the-checks)
+   - [Build for production](#build-for-production)
 6. [Libraries used](#libraries-used)
    - [Loaded by the website](#loaded-by-the-website)
    - [Used for development](#used-for-development)
@@ -102,10 +107,10 @@ The guided story, **Beyond the Score**, opens from **Story** in the header or **
 
 **3. Does it matter where you look?** Yes. In Davenport, 24 of 92 evaluated buildings (26%) scored 81 or below, more than twice the citywide 11%. *Compare all wards* opens the ward comparison. (Screenshot in [Where you look matters](#1-where-you-look-matters).)
 
-**4. What did inspectors actually find?** The story flies to 200 Jameson Ave and opens its X-Ray. It scored 92, the city’s middle score, yet 6 of its 45 rated items were low, and 5 of those are in safety and records: the plans, logs and notices a landlord must keep. *Open the cutaway* and *Focus on safety and records* step through the model; *Citywide problems* opens the most common problems across the city.
+**4. What did inspectors actually find?** The story flies to 200 Jameson Ave and opens its X-Ray. It scored 92, the city’s middle score, yet 6 of its 45 rated items were low, and 5 of those are in safety and records: the plans, logs and notices a landlord must keep. *Open the cutaway* and then *Focus on records* step through the model; *Citywide problems* opens the most common problems across the city.
 
-![Story step 4: the X-Ray of 200 Jameson Ave focused on its safety and records board. Five tiles are red, rated 1 of 3: electrical safety plan, pest control log, state of good repair plan, tenant notification board and vital service plan; the other five are blue](docs/screenshots/story-4-building.webp)
-*Step 4: the inspection board for 200 Jameson Ave, with each poorly rated record called out.*
+![Story step 4: the X-Ray of 200 Jameson Ave in Focus mode on safety and records. The inspection board is shown flat in the corner of the viewer: five red tiles rated 1 (electrical, pest control, repair plan, notices and vital services) and five blue tiles rated 2 or 3; the side panel lists the poorly rated records](docs/screenshots/story-4-building.webp)
+*Step 4, after* Focus on records*: the safety and records board for 200 Jameson Ave, where 5 of its 6 low ratings are.*
 
 **5. Can two buildings with the same score have different problems?** Yes. 200 Jameson Ave and 77 Quebec Ave, both in Parkdale-High Park, both scored 92. Inspectors rated 6 items low at the first and none at the second. *Show every item* lists all 50 items side by side. (Screenshot in [The same score can hide different issues](#2-the-same-score-can-hide-different-issues).)
 
@@ -251,7 +256,7 @@ LeaseLens is a plain website: HTML, CSS and JavaScript files with no build step.
 4. **Open <http://localhost:8000/dashboard/>** in your browser.
 5. **To stop the server,** go back to the terminal and press `Ctrl + C`.
 
-There is **no build step and no data preparation**. The files in `dashboard/`, `shared/` and `data/` are the production site exactly as Vercel serves it; `vercel.json` only sends `/` to `/dashboard/`. The processed data in `dashboard/data/` is committed, so you don't need to rebuild it. To rebuild it anyway, see [Raw inputs](DATA_DICTIONARY.md#raw-inputs-that-are-not-in-the-repository) in the data dictionary.
+There is **no build step and no data preparation**. The files in `dashboard/`, `shared/` and `data/` are the production site exactly as Vercel serves it; `vercel.json` only sends `/` to `/dashboard/`. The processed data in `dashboard/data/` is committed, so you don't need to rebuild it. To rebuild it anyway, see [Raw inputs](DATA_DICTIONARY.md#raw-inputs-and-rebuilding-the-data) in the data dictionary.
 
 ### Run the checks
 
@@ -262,6 +267,10 @@ npm install        # installs d3, the only dependency, used by the tests
 npm test           # 116 tests, run against the real data
 npm run check      # checks that every JavaScript file parses
 ```
+
+### Build for production
+
+There is **no build step**: the repository is the production site. Vercel serves the repository root as static files with no build command, and [`vercel.json`](vercel.json) only redirects `/` to `/dashboard/`. To publish your own copy, import the repository into Vercel (Framework preset: *Other*, build command and output directory left empty), or copy the `dashboard/`, `shared/` and `data/` folders to any static host, keeping them side by side.
 
 ## Libraries used
 
@@ -307,8 +316,9 @@ All data comes from **City of Toronto Open Data**, under the [Open Government Li
 | [`dashboard/data/massing/`](dashboard/data/massing/) | Building outlines and heights for the X-Ray, made from the City's 3D Massing by `scripts/build_massing.py` |
 | [`dashboard/data/wards/toronto-wards.json`](dashboard/data/wards/toronto-wards.json) | Ward boundaries for the map, simplified by `scripts/build_wards.py` |
 | [`dashboard/data/hero/`](dashboard/data/hero/) | The homepage drawing, made by `scripts/build_hero.py` |
+| [`data/raw/wards/city-wards-data-4326.geojson`](data/raw/wards/city-wards-data-4326.geojson) | The City's ward boundaries, unchanged; the input to `scripts/build_wards.py` |
 
-The large raw files the scripts read (3D Massing, Toronto Centreline and City Wards) are not in the repository. The [data dictionary](DATA_DICTIONARY.md#raw-inputs-that-are-not-in-the-repository) gives the download links and the commands to rebuild. How LeaseLens cleans the data, and which rows it leaves out, is in [`docs/data-notes.md`](docs/data-notes.md).
+The raw City Wards file the ward script reads is committed in [`data/raw/wards/`](data/raw/wards/). The 3D Massing and Toronto Centreline files are too large for the repository. The [data dictionary](DATA_DICTIONARY.md#raw-inputs-and-rebuilding-the-data) gives the download links and the commands to rebuild. How LeaseLens cleans the data, and which rows it leaves out, is in [Data quality and cleaning](DATA_DICTIONARY.md#data-quality-and-cleaning).
 
 ## Project folders
 
@@ -328,12 +338,12 @@ lease-lens/
 │   │   └── xray/         The 3D Building X-Ray: scene, building, rooms, board, data loading
 │   └── data/         Processed map, 3D and homepage data
 ├── shared/js/        Loads and cleans the two CSV files (used by the dashboard and the tests)
-├── data/             The RentSafeTO CSV files and their field guide
+├── data/             The RentSafeTO CSV files, and raw/wards/ (the City ward boundaries)
 ├── DATA_DICTIONARY.md  Every field of every dataset
 ├── scripts/          Python scripts that prepare the processed data
 ├── tests/            Automated tests, run against the real data
 ├── story/            An earlier prototype chapter (score changes over time)
-└── docs/             Design notes, data notes and screenshots
+└── docs/             README screenshots, the massing match report and a process-book entry
 ```
 
 ## Credits
@@ -345,5 +355,7 @@ lease-lens/
 - [Toronto Centreline](https://open.toronto.ca/dataset/toronto-centreline-tcl/): streets in the homepage drawing
 
 **Base map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+
+**Team:** Reena Obmina, Tess Madison and Hargun Badhesha, for **CSC316: Data Visualization**, University of Toronto.
 
 LeaseLens is an independent student project. It is not an official City of Toronto service. The code is released under the [MIT License](LICENSE).

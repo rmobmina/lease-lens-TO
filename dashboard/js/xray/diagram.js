@@ -8,6 +8,7 @@ export function drawDiagram(stage, profile, xs, why, onZone) {
   const box = wrap.querySelector('.xr-diagram-svg');
   const W = 400, H = 330;
   const z = new Map(profile.zones.map((d) => [d.key, d]));
+  // The fill colour for a category's status.
   const fill = (k) => `var(--xr-${z.get(k).status})`;
   const fx = 70, fw = 200, fh = 44, top = 30;
   const shapes = [
@@ -36,6 +37,7 @@ export function drawDiagram(stage, profile, xs, why, onZone) {
     .attr('x', fx - 4).attr('y', top + 26).attr('width', fw + 8).attr('height', 14 + 4 * fh).attr('fill', 'none')
     .style('stroke', xs.zone === 'exterior' ? 'var(--select)' : `var(--xr-${ext.status})`).style('stroke-width', 7)
     .style('stroke-dasharray', ext.status === 'none' ? '6 4' : null);
+  // Draws a category's label beside the diagram.
   const label = (k, y, side = 'right') => {
     const d = z.get(k), x = side === 'right' ? fx + fw + 12 : fx - 12;
     const t = g.append('text').attr('class', 'xr-d-label').attr('x', x).attr('y', y).attr('text-anchor', side === 'right' ? 'start' : 'end');

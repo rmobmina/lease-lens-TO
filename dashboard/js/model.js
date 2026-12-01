@@ -1,20 +1,15 @@
-// Data model for the Lease Lens dashboard.
-// Takes the normalized records from shared/js/data.js (LL.loadAll) and derives
-// everything the five sections need. No values are altered here: we only choose
-// which records answer each question, and every choice is described on the page.
+// Turns the loaded records into everything the views show; values are never altered, only selected.
 
-// Same anomaly flags the explorer's "exclude flagged anomalies" option removes.
+// Rows with these flags are left out of every count and chart.
 export const EXCLUDED_FLAGS = ['created-in-error', 'no-ratings', 'duplicate-rsn-date'];
 
-// The 2023 methodology change makes scores from the two files incomparable,
-// so every view shows ONE scoring period at a time.
+// The two scoring systems can't be compared, so every view shows one at a time.
 export const PERIODS = {
   cur: { key: 'cur', label: '2023 – present', long: 'current scoring system (2023 – present)', scale: '0–3', poorMax: 1, poorText: '0 or 1 on the 0–3 scale' },
   pre: { key: 'pre', label: '2017 – 2023', long: 'previous scoring system (2017 – 2023)', scale: '1–5', poorMax: 2, poorText: '1 or 2 on the 1–5 scale' },
 };
 
-// Readable names for inspection items whose official names are abbreviated.
-// The official name is still shown in tooltips.
+// Readable names for items whose official names are abbreviated.
 const FRIENDLY = {
   'EXT. RECEPTACLE STORAGE AREA': 'Outdoor garbage storage area',
   'INT. RECEPTACLE STORAGE AREA': 'Indoor garbage storage area',
@@ -47,8 +42,7 @@ export const itemLabel = (col) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-// 2023+ items that check paperwork or postings rather than physical conditions.
-// This grouping is ours (based on the item names) and is explained in the section notes.
+// Current-system items that check paperwork or postings rather than physical conditions (our own grouping).
 const RECORD_ITEM = /\b(LOG|PLAN)$|NOTIFICATION BOARD|EMERGENCY CONTACT SIGN|NUMBERING OF PROPERTY/;
 // True for record items (logs, plans and signs) rather than physical items.
 export const isRecordItem = (col) => RECORD_ITEM.test(col);
@@ -60,8 +54,7 @@ export function latestPerBuilding(recs) {
   return [...m.values()];
 }
 
-// Consecutive evaluations of the same building (RSN) within one period. Same logic as
-// the explorer's pairs() with cross-period pairs excluded.
+// Back-to-back evaluations of the same building within one scoring system.
 export function reinspectionPairs(recs) {
   const out = [];
   for (const [, evs] of d3.group(recs, (r) => r.rsn)) {
@@ -74,8 +67,7 @@ export function reinspectionPairs(recs) {
   return out;
 }
 
-// One building's two most recent evaluations within one scoring system (never across the 2023 change), or just the
-// latest when it has only one: { prev, latest, delta }.
+// A building's two latest evaluations in one system, and the change between them.
 export function lastChange(recs, rsn) {
   const own = recs.filter((r) => r.rsn === rsn).sort((a, b) => a.time - b.time);
   if (!own.length) return null;
@@ -91,8 +83,7 @@ function periodModel(all, era) {
   const recs = inEra.filter((r) => r.score != null && !flagged.includes(r));
   const latest = latestPerBuilding(recs);
   const sorted = latest.map((r) => r.score).sort(d3.ascending);
-  // "Lowest 10% / 25%" cut-offs are citywide and computed on each building's latest score.
-  // Ties at the cut-off are included, so the actual share is reported alongside.
+  // Lowest 10% and 25% cut-offs come from each building's latest score; ties are included.
   const t10 = Math.floor(d3.quantileSorted(sorted, 0.1));
   const t25 = Math.floor(d3.quantileSorted(sorted, 0.25));
   return {
@@ -111,8 +102,7 @@ export function buildModel(data) {
   for (const e of ['cur', 'pre']) byPeriod[e].cats = data.cats[e];
   const wards = d3.rollups(data.records.filter((r) => r.ward), (v) => v[0].wardName, (r) => r.ward)
     .sort((a, b) => d3.ascending(a[0], b[0])).map(([ward, name]) => ({ ward, name }));
-  // The newest inspection anywhere in the data: how old a score is gets measured from here, not from today, so the
-  // warning means the same thing however long after publication the page is read.
+  // How old a score is is measured from the newest inspection in the data, not from today.
   const refTime = d3.max(data.records, (r) => r.time);
   return { data, byPeriod, wards, wardName: new Map(wards.map((w) => [w.ward, w.name])), refTime };
 }
@@ -145,8 +135,7 @@ export function pearson(pts, x, y) {
   return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
 }
 
-// Building eras for the age chart's box plots: each era's quartiles, median, whisker ends (furthest score within
-// 1.5 × the middle half) and the scores beyond them.
+// Building-age groups for the age chart's box plots.
 export const AGE_ERAS = [
   { key: 'pre1950', label: 'Pre-1950', long: 'Built before 1950', test: (y) => y < 1950 },
   ...[1950, 1960, 1970, 1980, 1990].map((d) => ({ key: `${d}`, label: `${d}s`, long: `Built in the ${d}s`, test: (y) => y >= d && y < d + 10 })),
@@ -165,8 +154,7 @@ export function ageGroups(pts) {
   });
 }
 
-// Share of buildings (latest evaluation) where each inspection item was rated poor.
-// Denominator = buildings where that item was rated; N/A ("doesn't apply") is excluded.
+// Share of buildings whose latest evaluation rated each item low, out of those where it was rated.
 export function itemProblemRates(latest, pm) {
   return pm.cats.map((col) => {
     let rated = 0, poor = 0;
@@ -195,6 +183,7 @@ export function changeSummary(pairs) {
 
 // One row per building: its single largest increase (or decrease) between consecutive evaluations.
 export function biggestMovers(pairs, n) {
+  // Each building's single biggest move in one direction, top n first.
   const pick = (better) => {
     const best = new Map();
     for (const p of pairs) {
@@ -207,10 +196,7 @@ export function biggestMovers(pairs, n) {
   return { up: pick((a, b) => a - b), down: pick((a, b) => b - a) };
 }
 
-// ---- how old a score is --------------------------------------------------------------------------------------
-// Buildings are re-inspected about every two years (current system: median gap 2.05 years, 90% within 2.3), so a
-// latest score from more than two years before the newest inspection in the data is past its usual re-inspection
-// and may not reflect the building today. Measured from M.refTime (see buildModel), never from today's date.
+// A score more than two years older than the newest inspection is past the usual re-inspection gap.
 export const STALE_YEARS = 2;
 // How old an inspection is relative to the newest in the data, and whether it is stale.
 export function inspectionAge(rec, M) {

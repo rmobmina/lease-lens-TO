@@ -33,12 +33,14 @@ function divergingScale(domain) {
 // ---- tooltip -------------------------------------------------------------
 const tip = {
   el: null,
+  // Shows the tooltip with this HTML next to the pointer.
   show(html, ev) {
     this.el ??= document.getElementById('tooltip');
     this.el.innerHTML = html;
     this.el.hidden = false;
     this.move(ev);
   },
+  // Moves the visible tooltip to follow the pointer.
   move(ev) {
     if (!this.el || this.el.hidden) return;
     const w = this.el.offsetWidth, h = this.el.offsetHeight;
@@ -143,8 +145,11 @@ function scatter(parent, data, { x: xAcc, y: yAcc, xDomain, yDomain = [0, 100], 
   if (!xLog) xs.nice();
   const ys = d3.scaleLinear().domain(yDomain).range([f.h, 0]);
   axes(f, xs, ys, { xLabel, yLabel, xFormat: xLog ? (v) => ([10, 20, 50, 100, 200, 500].includes(v) ? v : '') : (xDomain && xDomain[0] > 1000 ? d3.format('d') : null) });
+  // A stable key for a point, used to seed its jitter.
   const key = (d) => d.uid ?? d.r?.uid ?? d.b?.uid ?? String(xAcc(d)) + yAcc(d);
+  // Horizontal jitter for a point, the same on every redraw.
   const jx = (d) => (jitterX ? (hash(key(d)) - 0.5) * jitterX : 0);
+  // Vertical jitter for a point, the same on every redraw.
   const jy = (d) => (jitterY ? (hash(key(d) + "y") - 0.5) * jitterY : 0);
   const pts = shape
     ? f.g.append('g').selectAll('path').data(data).join('path')
@@ -167,8 +172,7 @@ function hash(s) {
   return ((h >>> 0) % 10000) / 10000;
 }
 
-// ---- grouped box plot -----------------------------------------------------
-// groups: [{key, label}], series: [{key, color, label}], values(groupKey, seriesKey) -> number[]
+// Draws a grouped box plot: one box per series within each group.
 function boxplot(parent, { groups, series, values, yDomain = [0, 100], height = 300, xLabel, yLabel = 'Overall score', minN = 5 }) {
   const f = frame(parent, { height, margin: { bottom: 48 } });
   const x0 = d3.scaleBand().domain(groups.map((g) => g.key)).range([0, f.w]).padding(0.2);
@@ -194,8 +198,7 @@ function boxplot(parent, { groups, series, values, yDomain = [0, 100], height = 
   return f;
 }
 
-// ---- heatmap --------------------------------------------------------------
-// rows: [{key,label}], cols: [{key,label}], cell(rowKey,colKey) -> {value, n, poor}
+// Draws a heatmap of rows by columns, greying out cells with too few buildings.
 function heatmap(parent, { rows, cols, cell, maxV, minN = 10, colLabelAngle = -40, valueLabel = '% poor' }) {
   const cw = Math.max(18, Math.min(42, Math.floor((Math.min(parent.clientWidth || 900, 1200) - 230) / cols.length)));
   const ch = 16;

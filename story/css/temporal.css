@@ -1,9 +1,7 @@
-/* Temporal chapter. Loaded AFTER base.css, which supplies the shared colour tokens,
-   tooltip, axis and gridline styles. This file only adds reading typography and the
-   direction-of-change colours (validated for colour-vision deficiency in light and dark). */
+/* The temporal prototype's styles, loaded after base.css: reading type and direction-of-change colours. */
 :root {
-  --higher: #2a78d6;   /* same blue the explorer uses for "improvement" */
-  --lower: #d03b3b;    /* same red the explorer uses for "decline" / poor */
+  --higher: #2a78d6;   /* blue for a higher score */
+  --lower: #d03b3b;    /* red for a lower score */
   --same: #9a998f;
   --faded: #d9d8d0;
   --measure: 40rem;
@@ -32,7 +30,7 @@ body.story { font-size: 17px; line-height: 1.55; background: var(--page); color:
 .lo { color: var(--lower); font-weight: 600; }
 .eq { color: var(--ink-2); font-weight: 600; }
 
-/* Annotation = same left-rule treatment as the explorer's .encoding notes, at reading size. */
+/* Annotations: a left rule at reading size. */
 .annot { border-left: 3px solid var(--ink); padding: 2px 0 2px 12px; font-size: 15px; max-width: 34rem; margin: 12px 0; }
 .annot b { font-weight: 650; }
 

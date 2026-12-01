@@ -1,23 +1,4 @@
-// Select: one application-styled dropdown for every choice list in LeaseLens (ward, comparison building,
-// overall score). It replaces the operating system's popup, so the menu looks the same on every platform.
-//
-// Progressive enhancement over a real <select>: the native element stays in the page, hidden, as the source
-// of truth. Choosing an option sets select.value and fires a normal "change" event, and assigning
-// select.value from code updates the trigger, so existing listeners and state code keep working unchanged.
-// Options added or replaced later (innerHTML) are picked up automatically.
-//
-// Accessibility follows the WAI-ARIA Authoring Practices combobox patterns:
-//   - without search: a select-only combobox. Focus stays on the trigger (role=combobox), the active option
-//     is announced through aria-activedescendant, and typing letters jumps to a matching option.
-//   - with search: the trigger is a button (aria-haspopup=listbox); opening moves focus to a search field
-//     (role=combobox, aria-autocomplete=list) that filters the listbox and owns aria-activedescendant.
-// Keys: Enter / Space / ↓ / ↑ / Alt+↓ open; ↑ ↓ Home End PageUp PageDown move; Enter selects; Escape closes
-// and returns focus to the trigger; Tab closes and moves on. Outside clicks close.
-//
-// The menu is a portal on <body> (position: fixed, the --z-popover layer), so map panes, Leaflet controls
-// and overflow: hidden parents can't clip or cover it. It opens below the field, or above when there is more
-// room there, never leaves the viewport, and follows the field while it is open. Only the list scrolls
-// (overscroll-behavior: contain), never the page or the map. On narrow screens it becomes a bottom sheet.
+// A styled dropdown that enhances a hidden native select, with accessible keyboard support, search and a bottom sheet on phones.
 
 import { reducedMotion } from '../motion.js';
 
@@ -250,6 +231,7 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     typed = now - typedAt > 500 ? ch : typed + ch;
     typedAt = now;
     const q = norm(typed);
+    // Whether an option's text, or its last part, starts with the typed letters.
     const starts = (it) => norm(it.text).startsWith(q) || norm(it.text.split(/\s·\s/).pop()).startsWith(q);
     const from = active < 0 ? 0 : active + (typed.length === 1 ? 1 : 0);
     const order = [...visible.slice(from), ...visible.slice(0, from)];
@@ -305,8 +287,11 @@ export function enhanceSelect(select, { search = false, searchLabel = 'Search', 
     if (li) choose(items[+li.dataset.i]);
   });
 
+  // Closes the menu on a press outside it.
   const onDocDown = (e) => { if (!pop.contains(e.target) && !wrap.contains(e.target)) close(false); };
+  // Repositions the menu after a resize.
   const onReflow = () => place();
+  // Repositions the menu when the page scrolls outside it.
   const onScroll = (e) => { if (!pop.contains(e.target)) place(); };
   // Listen for outside clicks, resizes and scrolls while the menu is open.
   function addGlobal() {

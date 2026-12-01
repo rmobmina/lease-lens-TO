@@ -1,9 +1,4 @@
-// Building X-Ray view: one building's inspection, laid out by category on a 3D model of THAT building.
-// The exterior comes from the City of Toronto 3D Massing data matched to the address
-// (data/massing/<shard>.json, built by scripts/build_massing.py); the interior is illustrative.
-// This file handles the page: which inspection to show, the category list, the detail panel,
-// provenance, the 2D fallback (no WebGL only), and loading the 3D scene on demand.
-// The scene is ../xray/scene.js (Three.js, lazy-loaded); data work is ../xray-model.js.
+// The Building X-Ray page: which inspection to show, the category list, the details and the 3D scene, loaded on demand.
 
 import { itemLabel, itemProblemRates, inspectionAge, ageText, staleNote } from '../model.js';
 import { XRAY_ZONES, ZONE_ORDER, STATUS, CONCENTRATED, zoneByKey, zoneProfile, buildingEvaluations, timelinePoints, trendSummary, ratingClass, scaleFor, ITEM_SPOTS, ITEM_TARGETS, targetOf, isAreaTarget, findingOf, appliesTo, zoneOfItem } from '../xray-model.js';
@@ -43,9 +38,7 @@ export function disposeXray() {
   if (stage) stage.querySelectorAll('.xr-canvas, .xr-labels').forEach((n) => n.remove());
 }
 
-// Leaving the X-Ray keeps its 3D scene (WebGL context, shaders, geometry): it draws only on demand, so while
-// hidden it costs nothing, and coming back skips a rebuild that blocked the page for 100-180 ms. The camera
-// returns to the opening view so a revisit starts where a first visit would.
+// Keeps the 3D scene when leaving (it draws only on demand), so coming back skips a slow rebuild.
 export function parkXray() {
   if (scene3d?.api) scene3d.api.reset();
 }
@@ -70,8 +63,7 @@ export function renderXray(ctx, M, xs) {
   document.body.classList.add('xr-has-building');
   if (location.hash.startsWith("#/xray") && location.hash !== `#/xray/${rsn}`) history.replaceState(null, '', `#/xray/${rsn}`);
 
-  // A new building resets the inspection being shown and the history selection. Older
-  // states (X-Ray / Exploded views) open as the cutaway; the retired "How it works" tab opens the methodology.
+  // A new building resets the inspection and history selection; old view names open their nearest current view.
   if (xs.rsn !== rsn) Object.assign(xs, { rsn, evalUid: null, tab: 'model', items: false, tlPick: null, item: null });
   if (xs.tab === 'method') { xs.tab = 'model'; requestAnimationFrame(openMethod); }
   if (!MODES.includes(xs.mode)) xs.mode = xs.mode ? 'cutaway' : 'exterior';
@@ -98,8 +90,7 @@ export function renderXray(ctx, M, xs) {
   }
   renderProvenance(entry, rec);
   renderBar(rec);
-  // One view at a time (tabs), each fitted to the window. Only the visible one is drawn, so its charts
-  // measure their real size; the guided story always shows the model.
+  // Only the visible tab is drawn, so its charts measure their real size; the story always shows the model.
   if (!TABS.includes(xs.tab) || document.body.classList.contains('is-story')) xs.tab = 'model';
   showTab(xs.tab);
   if (xs.tab === 'model') renderStage(profile, xs, entry, all);
@@ -107,8 +98,7 @@ export function renderXray(ctx, M, xs) {
   if (xs.tab === 'history') renderHistory(points, rec, pm, M, xs);
 }
 
-// Two views of the building (tabs). Comparing it with another building is not a third tab: it opens the one
-// shared Compare buildings view (sections/fingerprint.js) with this building as Building A.
+// The two tabs; comparing opens the shared Compare buildings view instead.
 const TABS = ['model', 'history'];
 const PANE = { model: 'xr-pane-model', history: 'xr-history' };
 let shownTab = null, paneAnim = null;
@@ -137,14 +127,10 @@ function setTab(tab, { focus = false } = {}) {
 
 // Redraw the X-Ray with the last context it was given.
 function rerender() { if (lastCtx) renderXray(lastCtx.ctx, lastCtx.M, lastCtx.xs); }
-// The latest score, past the usual re-inspection interval (model.js inspectionAge). An earlier inspection the reader
-// opened on purpose is old by definition, so it is never tagged.
+// Whether the latest score is past the usual re-inspection gap; an older inspection opened on purpose is never tagged.
 const isLatestStale = (rec, latest) => !!lastCtx?.M && (!latest || rec.time === latest.time) && inspectionAge(rec, lastCtx.M).stale;
 
-// ---- header: address, the facts that matter, the score and when it was given -------------------------
-// ☆ beside the building's name (the star alone, as asked; screen readers hear "Save … to your shortlist"). It saves the BUILDING, whichever inspection is open (the shortlist always shows
-// each building's latest score). The header element persists, so the button is kept in step with the shortlist by
-// one listener, attached the first time.
+// The page header with the Save star, kept in step with the shortlist by one listener.
 let saveSynced = false;
 let shownRec = null;   // the inspection on screen: the landlord questions are about this one
 // The save star beside the address.
@@ -186,9 +172,7 @@ function renderHead(rec, pm, isDefault, latestInPeriod, all) {
   $('xr-back-latest')?.addEventListener('click', () => { lastCtx.xs.evalUid = null; rerender(); });
 }
 
-// ---- inspection explorer: the overall finding, then one row per category -------------------------------
-// The list is the keyboard and screen-reader way to choose a category. The chosen row opens in place to show
-// what inspectors found; its item-by-item ratings are one step further, on demand.
+// The category list: the keyboard and screen-reader way to choose a category.
 const countWords = (z) => (z.status === 'none' ? (z.items.length ? 'Not evaluated (all N/A)' : 'Not in this scoring system') : `${z.poor} of ${z.applicable} rated poorly`);
 // A category's poor-rating count, worded for a status line.
 const statusWords = (z) => (z.status === 'none' ? (z.items.length ? 'all items N/A' : 'no items in this scoring system') : z.poor ? `${z.poor} of ${z.applicable} rated poorly` : `None of ${z.applicable} rated poorly`);
@@ -256,9 +240,7 @@ function renderZoneList(profile, xs) {
   });
 }
 
-// The selected category's poorly rated items, each a button that shows it on the model. The swatch and badge
-// are the item's OWN rating colour (the category row above keeps its severity colour): the same colour as
-// its callout, the marker at the end of the line, the outline on the model and its record tile.
+// The chosen category's poorly rated items, each coloured by its own rating and shown on the model when chosen.
 function poorList(z, profile, xs) {
   const poor = z.items.filter((i) => i.poor).sort((a, b) => a.rating - b.rating || itemLabel(a.col).localeCompare(itemLabel(b.col)));
   if (!poor.length) return `<p>${zoneFinding(z, profile.rec.era)}</p>`;
@@ -275,8 +257,7 @@ function poorList(z, profile, xs) {
     }).join('')}</ul>`;
 }
 
-// One finding chosen (an item column of the selected category), or none: its target is emphasised on the
-// model and, in Focus, framed.
+// Selects one finding, or none, and emphasises its target on the model.
 function selectFinding(col) {
   if (!lastCtx) return;
   const xs = lastCtx.xs;
@@ -320,8 +301,7 @@ function openItem(col, zone = 'records') {
   });
 }
 
-// One entry point for the list, the labels and the model: choosing a category opens its Focus view;
-// clearing it returns to the whole building with the cutaway open.
+// Selects a category and opens its Focus view, or returns to the whole building when cleared.
 function selectZone(zone) {
   if (!lastCtx) return;
   const xs = lastCtx.xs;
@@ -339,6 +319,7 @@ function selectZone(zone) {
 // The finding announced to screen readers when the category in focus changes.
 function renderFinding(profile, xs) {
   const z = xs.zone && profile.zones.find((d) => d.key === xs.zone);
+  // A category's name.
   const label = (k) => zoneByKey.get(k).label;
   let text;
   if (z) {
@@ -387,6 +368,7 @@ function renderPanel(profile, xs, M, prevSame) {
   const rates = ratesFor(M, rec.era);
   const rated = z.items.filter((i) => i.status === 'rated').sort((a, b) => a.rating - b.rating || itemLabel(a.col).localeCompare(itemLabel(b.col)));
   const na = z.items.filter((i) => i.status === 'na'), blank = z.items.filter((i) => i.status === 'blank');
+  // One item row with its rating and how Toronto compares.
   const item = (i) => {
     const city = rates.get(i.col);
     const before = prevSame?.ratings[i.col];
@@ -419,6 +401,7 @@ function renderPanel(profile, xs, M, prevSame) {
   $('xr-items-back').addEventListener('click', () => showItems(false));
   // the item list and the tiles on the model point at each other
   box.querySelectorAll('[data-col]').forEach((el) => {
+    // Highlights the item's object on the model while hovered.
     const on = () => scene3d?.api?.hoverItem(el.dataset.col), off = () => scene3d?.api?.hoverItem(null);
     el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off);
     el.addEventListener('focusin', on); el.addEventListener('focusout', off);
@@ -504,6 +487,7 @@ function readPalette() {
     'base', 'frame', 'door', 'pad', 'lawn', 'pool', 'paving', 'asphalt', 'trunk', 'foliage',
     'room', 'roomEnd', 'roomFloor', 'trim', 'stair', 'metal', 'runner', 'unitDoor', 'light', 'panel', 'duct', 'pipe', 'bin', 'binAlt',
     'carBody', 'tire', 'board', 'cutLine', 'leader'];
+  // A camelCase name in kebab-case.
   const kebab = (n) => n.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
   return {
     accent: c('--select'), sky: c('--xr-sky'), ground: c('--xr-ground'), outline: c('--xr-outline'),
@@ -543,8 +527,7 @@ function tileItem(i, profile) {
     text: i.status === 'rated' ? `Rated ${i.rating} of ${profile.scale.max}` : i.status === 'na' ? 'Not applicable' : 'Not recorded',
   };
 }
-// The objects in the model that stand for inspection items, each coloured by its lowest-rated item.
-// An object whose items were all N/A or left blank has no rating to show: it is grey ('none').
+// The colour of each object on the model, from its lowest-rated item, or grey when none was rated.
 function spotColours(profile) {
   const byCol = new Map(profile.zones.flatMap((z) => z.items.map((i) => [i.col, i])));
   const out = {};
@@ -646,8 +629,7 @@ function renderStage(profile, xs, entry, evals = []) {
   api.setMode(xs.mode);
 }
 
-// The selected category's findings for the model: every item rated poorly, plus the item chosen in the
-// list if it isn't one of them. Each carries its target (ITEM_TARGETS) and whether that is an illustrative area.
+// The chosen category's findings for the model: every poorly rated item, plus the one picked in the list.
 function findingsFor(profile, xs) {
   const z = xs.zone && profile.zones.find((d) => d.key === xs.zone);
   if (!z) return [];
@@ -659,6 +641,7 @@ function findingsFor(profile, xs) {
 let webglCache = null;
 // Warm-up while the page is idle: the WebGL check and the 3D code, so opening an X-Ray never stalls on them.
 export function warmXray() {
+  // Checks WebGL and loads the 3D scene in the background.
   const go = () => { webgl(); import('../xray/scene.js').catch(() => {}); };
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
 }
@@ -678,8 +661,7 @@ function webgl() {
 function renderSuggestions(ctx, M) {
   const pm = ctx.pm;
   const box = $('xr-suggest');
-  // Real buildings chosen by rule, so the examples are reproducible: the most poorly rated items,
-  // and a building at the median score.
+  // How many items an evaluation rated low, used to pick reproducible example buildings.
   const lows = (r) => pm.cats.filter((c) => r.ratings[c] != null && r.ratings[c] <= pm.P.poorMax).length;
   const most = [...pm.latest].sort((a, b) => lows(b) - lows(a) || d3.ascending(a.rsn, b.rsn))[0];
   const med = d3.median(pm.latest, (r) => r.score);
@@ -802,7 +784,9 @@ function wire() {
 // The methodology section, one question per disclosure.
 function renderMethod() {
   const box = $('xr-method');
+  // One collapsible methodology section.
   const sec = (title, body, open = false) => `<details class="disclosure"${open ? ' open' : ''}><summary>${title}</summary><div class="disclosure-body">${body}</div></details>`;
+  // One category's row in the methodology table.
   const row = (z) => `<tr><th scope="row">${esc(z.label)}</th><td>${z.items.cur.map((c) => esc(LL.prettyCat(c))).join(', ')}</td><td>${z.items.pre.length ? z.items.pre.map((c) => esc(LL.prettyCat(c))).join(', ') : '<span class="muted">none</span>'}</td></tr>`;
   const here = $('xr-prov-detail').innerHTML.trim();
   box.innerHTML = `<p class="bx-dialog-lede">How the Building Explorer turns the City’s records into the views you see. Open a section to read it.</p>

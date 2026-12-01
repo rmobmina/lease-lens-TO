@@ -1,13 +1,4 @@
-// The shortlist, compared side by side: one column per saved building (up to Shortlist.MAX), one row per question
-// a renter asks. Everything comes from the scoring system currently chosen in Filters; a building with no
-// evaluation in that system says so instead of borrowing a score from the other one (the two never mix).
-//
-//   Score         latest score and its citywide band
-//   Change        since the previous inspection in the same system (▲ / ▼ / no change / first inspection)
-//   Inspected     latest inspection date, with the "older than usual" warning (model.js inspectionAge)
-//   Rated poorly  items rated in the two lowest marks, of the items rated
-//   Weakest       the categories with the most items rated poorly (xray-model.js zoneProfile)
-//   Building      year built, storeys, units, ward
+// The shortlist dialog: one column per saved building, in the scoring system chosen in Filters, never mixing systems.
 
 import { scoreBand, bandLabel, inspectionAge, ageText, STALE_YEARS } from '../model.js';
 import { zoneProfile } from '../xray-model.js';
@@ -47,9 +38,12 @@ export function openShortlist(opts) {
     dlg.setAttribute('aria-labelledby', 'shortlist-title');
     document.body.append(dlg);
   }
+  // Redraws the table from the current shortlist.
   const draw = () => {
     const cols = Shortlist.load().map((rsn) => shortlistColumn(rsn, M, opts.era));
+    // One building's cell in a row.
     const cell = (c, f) => `<td>${c.missing ? (f === 'score' ? `<span class="muted">No evaluation in the ${esc(opts.eraLabel)} system</span>` : '<span class="muted">–</span>') : f(c)}</td>`;
+    // One row of the comparison table.
     const row = (label, f) => `<tr><th scope="row">${label}</th>${cols.map((c) => cell(c, f)).join('')}</tr>`;
     const best = cols.filter((c) => !c.missing).reduce((m, c) => Math.max(m, c.score), -1);
     const body = !cols.length
@@ -93,6 +87,7 @@ export function openShortlist(opts) {
     if (rem) { Shortlist.remove(rem.dataset.remove); return; }
     if (e.target.closest('[data-clear]')) Shortlist.clear();
   };
+  // Redraws the open dialog when the shortlist changes.
   const onChange = () => { if (dlg.open) { draw(); dlg.querySelector('.bx-dialog-head h2')?.focus?.(); } };
   document.addEventListener('shortlistchange', onChange);
   dlg.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dlg.close(); } };

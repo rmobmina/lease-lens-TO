@@ -1,5 +1,4 @@
-// "Questions to ask the landlord" dialog, opened from the building card and the inspection page. The questions
-// come from questions-model.js; "Copy questions" puts them on the clipboard as plain text to take to a viewing.
+// The Questions to ask the landlord dialog, with a button to copy them as plain text.
 
 import { itemLabel, inspectionAge } from '../model.js';
 import { landlordQuestions, GENERAL } from '../questions-model.js';

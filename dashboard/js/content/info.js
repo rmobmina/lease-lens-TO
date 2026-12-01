@@ -1,6 +1,4 @@
-// Level-2 explanations for the ⓘ buttons (components/info-popover.js). Short: two or three sentences,
-// then an optional link to the full method (Level 3). Plain HTML; no numbers are typed in here,
-// because numbers on the page are always computed from the data.
+// Text for each ⓘ button: two or three sentences and an optional link; numbers are never typed here because the page computes them.
 
 export const INFO = {
   // the analysis panel's "How to read this": the chart's own method list follows (data-info-from)

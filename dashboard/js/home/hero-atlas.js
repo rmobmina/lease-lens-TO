@@ -1,14 +1,4 @@
-// Homepage hero: a thin-line architectural atlas of downtown Toronto, drawn on a 2D canvas.
-//
-// Every line comes from City of Toronto Open Data (scripts/build_hero.py builds the file):
-// building footprints and heights from 3D Massing (2025), streets and shoreline from the Toronto
-// Centreline, and RentSafeTO buildings from the reliable footprint matches used by the Building X-Ray.
-// The only artistic choices are simplification (small footprints dropped, outlines simplified) and
-// the drawing style. Nothing is traced from map imagery.
-//
-// Lightweight by design: no Three.js, one canvas, redrawn only while something changes (idle = no
-// animation frames). The same projection draws the static SVG fallback (see build_hero.py), so the
-// fallback and the canvas line up exactly when one replaces the other.
+// Draws the homepage's line drawing of downtown Toronto on a canvas, from the City data built by scripts/build_hero.py.
 
 export const VIEW = {
   bearing: 17.5,   // the camera looks north-north-east, about 35° off the street grid, from over the lake
@@ -52,6 +42,7 @@ export function decode(doc) {
     cx[i] = sx / n; cy[i] = sy / n;
   });
   start[nb] = v;
+  // Decodes one delta-encoded line into points.
   const line = (arr, from) => {
     const pts = [];
     let x = 0, y = 0;
@@ -93,9 +84,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
   host.append(label);
 
   let C = colors();
-  // One outline for every ordinary building: the line colour flattened onto the ground (so edges that
-  // overlap where buildings touch never paint darker) and exactly one device pixel wide (so no edge
-  // falls between pixels and looks thinner than its neighbour). Only evaluated buildings differ.
+  // One flat colour and exactly one device pixel for every outline, so overlapping edges never look darker or thinner.
   const solid = (fg, bg) => {
     const c = document.createElement('canvas'); c.width = c.height = 1;
     const x = c.getContext('2d', { willReadFrequently: true });
@@ -131,14 +120,14 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
   }
 
-  // Fit the drawn content (frame from build_hero.py) inside the box, centred: the same rule as the
-  // fallback's preserveAspectRatio="xMidYMid meet", so the two land on the same pixels.
+  // Fits the drawing in its box the same way as the SVG fallback, so the two land on the same pixels.
   function transform() {
     const [x0, y0, x1, y1] = D.frame;
     const s = Math.min(W / (x1 - x0), H / (y1 - y0));
     return { s, ox: W / 2 - ((x0 + x1) / 2) * s, oy: H / 2 - ((y0 + y1) / 2) * s };
   }
 
+  // Traces a building's roof outline at height z.
   const roofPath = (P, T, i, z) => {
     const a = D.start[i], b = D.start[i + 1];
     g.moveTo(T.ox + P.sx(D.X[a], D.Y[a]) * T.s, T.oy + P.sy(D.X[a], D.Y[a], z) * T.s);
@@ -154,14 +143,13 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     sortOrder();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H); // the page's blueprint grid shows through the open ground
+    // Projects a ground point at height z onto the canvas.
     const pt = (x, y, z = 0) => [T.ox + P.sx(x, y) * T.s, T.oy + P.sy(x, y, z) * T.s];
 
     // 1. the ground: streets by class, then the shoreline
     const roadsIn = ease(t / 700);
     g.lineCap = 'round'; g.lineJoin = 'round';
-    // One line scale for the whole drawing, built on the building outline (one device pixel): buildings
-    // carry the drawing, streets sit under them in lighter ink, and the shoreline is a quiet hairline
-    // that tells land from water without drawing a border. Widths step gently, never in jumps.
+    // Line widths step gently from the building outline: streets lighter beneath, the shoreline a hairline.
     const hair = 1 / dpr;
     for (const [cls, width, alpha] of [[0, 1, 0.35], [1, 1, 0.5], [2, 1.4, 0.6], [3, 1.8, 0.7]]) {
       g.beginPath();
@@ -242,6 +230,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
     if (busy || moving) raf = requestAnimationFrame(step);
     else host.dataset.idle = '1';
   }
+  // Starts the animation loop if it isn't running.
   const kick = () => { delete host.dataset.idle; if (!raf) raf = requestAnimationFrame(step); };
 
   // Pointer: a gentle parallax and hover on RentSafeTO buildings (fine pointers only).
@@ -302,6 +291,7 @@ export async function mountHeroAtlas(host, { reducedMotion = false, onPick, onRe
   return {
     data: D,
     restyle() { C = colors(); outline = solid(C.line, C.bg); kick(); },
+    // Stops drawing and releases the canvas.
     destroy() {
       alive = false;
       cancelAnimationFrame(raf);

@@ -1,20 +1,4 @@
-// LeaseLens app shell. Two layers: the public homepage (#/) and the atlas, a single map of Toronto
-// explored by zooming in. Detail grows with scale and intent:
-//
-//   Toronto (ward choropleth) → neighbourhood (clusters, then buildings) → building (place panel)
-//   → inspection (Building X-Ray, the "depth" layer) — plus comparison, story visuals and text pages,
-//   which open over the map and close back onto it.
-//
-// Addresses (every level is a link, and Back/Forward work):
-//   #/explore?at=<lat>,<lon>,<zoom>&ward=<code>&b=<RSN>&lens=<id>&sys=pre&show=low10   the map
-//   #/xray/<RSN>   #/compare   #/compare/<A>   #/compare/<A>/<B>   #/story/<step>   #/about   #/help   (#/approach → #/about)
-// The comparison is one view with three ways in: #/compare (Same score, different story: an example pair),
-// #/compare/<A> (from a building's inspection: B is suggested) and #/compare/<A>/<B> (the map's Compare mode).
-// Old addresses (#/q1…q5, #/building/<RSN>, #/explore/<tab>, #/trends/<tab>, #/fingerprint) redirect.
-//
-// History: panning and zooming replace the current entry; selecting a ward or a building, opening an
-// analysis layer from a link, and going down a level push one. The map is never torn down while a
-// deeper level is open, so "Back to map" lands on exactly the same place and zoom.
+// The app shell: the homepage and one zoomable map of Toronto, with every view (X-Ray, compare, story, pages) at its own address over the map.
 
 import { buildModel } from './model.js';
 import { tip, esc, titleCase, formatDate, pct, fmt } from './ui.js';
@@ -46,8 +30,7 @@ const $ = (id) => document.getElementById(id);
 // True when the window is phone-width, where the rails become bottom sheets.
 const narrow = () => window.innerWidth <= 760;
 
-// ---- analysis layers: one at a time, beside the map ---------------------------------------------------
-// `scale` decides which group is suggested at the current zoom; every layer stays available.
+// The analysis layers shown beside the map, one at a time; `scale` suggests which fit the current zoom.
 const LENSES = [
   { id: 'distribution', label: 'Score distribution', scale: 'city', render: (ctx) => renderDistribution(ctx) },
   { id: 'wards', label: 'Ward comparison', scale: 'city', citywide: true, render: renderWards },
@@ -95,6 +78,7 @@ function choropleth(era = state.period) {
 // Everything a view needs to draw: the chosen period, ward, selection and the app's actions.
 function context() {
   const pm = M.byPeriod[state.period];
+  // Whether a record is in the selected ward, or any ward when none is selected.
   const inWard = (r) => !state.ward || r.ward === state.ward;
   return {
     pm, ward: state.ward, selected: state.selected, show: state.mapShow,
@@ -162,9 +146,7 @@ function onRoute() {
     return;
   }
   if (route === 'compare') {
-    // the address is the comparison: no building means an example pair, one means "this building and a
-    // suggested same-score one", two means exactly that pair (any building evaluated in either system: the
-    // view explains when a building can't be lined up with the other)
+    // No building in the address means an example pair, one means that building and a suggested match, two means exactly that pair.
     const ok = (rsn) => (rsn && M.data.byRsn.has(rsn) ? rsn : null);
     const a = ok(arg), b = ok(arg2) !== a ? ok(arg2) : null;
     Object.assign(state.fp, { a, b });
@@ -261,6 +243,7 @@ function ensureMap() {
 // The rails cover part of the map; flights frame things in the space that is left.
 function mapInsets() {
   const box = $('stage').getBoundingClientRect();
+  // An element's on-screen box, or null when it is hidden.
   const r = (el) => (el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null);
   const cap = story?.active() ? r($('story-panel')) : null; // the story caption is an obstruction too
   if (narrow()) {
@@ -283,8 +266,7 @@ function renderMapLevel() {
   renderChrome();
 }
 
-// The selected building's real outline, from the same City 3D Massing match the X-Ray uses. Only
-// reliable matches ('massing' or 'footprint' provenance) are drawn; anything else draws nothing.
+// Loads the selected building's outline from its massing match, drawing only reliable matches.
 function loadFootprint(rsn) {
   footprints.set(rsn, null);
   const recs = (M.data.byRsn.get(rsn) ?? []).filter((r) => r.lat != null);
@@ -309,8 +291,7 @@ function renderChrome() {
   if (!M) return;
   keepFocus(renderChromeNow);
 }
-// The place panel opens out of the selected building (or ward) on the map and closes back into it.
-// One 'panel' animation at a time (motion.js): opening something else mid-way simply takes over.
+// The building card opens out of the selected mark and closes back into it, one animation at a time.
 let placeId = '', placeOpener = null;
 let presentSeq = 0; // story chapters: only the newest one may finish its moves
 // The screen point the place panel and deeper levels open out of: the selected building or ward.
@@ -414,9 +395,7 @@ function renderTitle() {
   $('atlas-sub').textContent = sub;
 }
 
-// Toronto › Ward › Building (› Inspection, in the depth bar)
-// leaf: false stops at the ward (the building card's heading already names the building)
-// place: false leaves out the ward and building (the comparison is about two buildings, not the selected one)
+// Draws the Toronto › Ward › Building breadcrumb; `leaf` and `place` trim its end for the card and the comparison.
 function renderCrumbs(el, tail, leaf = true, { place = true } = {}) {
   const r = place ? recOf(state.selected) : null;
   const ward = place ? r?.ward ?? state.ward : '';
@@ -445,16 +424,17 @@ function renderLegend() {
   // the "Buildings shown" filter names its groups by score
   $('show-low25').textContent = `${M.byPeriod[state.period].t25} or below`;
   $('show-low10').textContent = `${M.byPeriod[state.period].t10} or below`;
-  // Minimal by design: a title, the key, and one quiet line. How to read it, the scoring-system note and
-  // the small-ward rule sit behind the ⓘ; a text description is one click away.
+  // The map legend: a title, the key and one line, with the details behind its ⓘ.
   const el = $('legend');
   const pm = M.byPeriod[state.period];
   const level = Atlas.getLevel();
   const ch = choropleth();
+  // The legend's heading with its ⓘ button.
   const head = (title, info, label) => `<div class="legend-head"><p class="legend-title">${title}</p>
     <button type="button" class="info-btn" data-info="${info}" aria-label="${label}">i</button></div>`;
   let body = '';
   if (level === 'city') {
+    // A legend range as words.
     const rl = (r) => (r.cls === 0 ? `under ${pct(r.to)}` : r.to == null ? `${pct(r.from)} or more` : `${pct(r.from)}–${pct(r.to)}`);
     const cityCls = ch.classOf(ch.city);
     body = `${head(`Buildings scoring ${pm.t10} or below`, 'map-wards', 'How to read the ward map')}
@@ -464,6 +444,7 @@ function renderLegend() {
       <p class="cl-key"><span class="cl-disc" style="--d:28px;--p:0.25" aria-hidden="true"><b>12</b></span>
         <span>Buildings in the group. <span class="red-ink">Red</span>: share scoring ${pm.t10} or below.</span></p>`;
   } else {
+    // One legend key for a score band.
     const key = (v, label, r) => `<li><span class="dot-key" style="--k:var(${v});--r:${r}px"></span>${label}</li>`;
     body = `${head('Latest score', 'map-buildings', 'How to read the building marks')}
       <ul class="dot-keys">${key('--low-10', `${pm.t10} or below`, 11)}${key('--low-25', `${pm.t10 + 1}–${pm.t25}`, 9)}${state.mapShow === 'all' ? key('--dot', `Above ${pm.t25}`, 7) : ''}</ul>`;
@@ -515,21 +496,19 @@ function renderLensMenu() {
     { key: 'local', title: state.ward ? `In ${M.wardName.get(state.ward)}` : 'Neighbourhood detail' },
   ];
   if (localFirst) groups.reverse();
+  // One option in the Analysis menu.
   const opt = (l) => `<label class="lens-opt"><input type="radio" name="lens" value="${l.id}" ${state.lens === l.id ? 'checked' : ''} /><span>${esc(l.label)}</span></label>`;
   $('lens-options').innerHTML = `<label class="lens-opt"><input type="radio" name="lens" value="" ${!state.lens ? 'checked' : ''} /><span>None</span></label>`
     + groups.map((g, i) => `<p class="lens-group">${esc(g.title)}${i === 0 ? ' <small>suggested at this zoom</small>' : ''}</p>${LENSES.filter((l) => l.scale === g.key).map(opt).join('')}`).join('');
   $('lens-options').querySelectorAll('input').forEach((i) => {
     i.addEventListener('change', () => setLens(i.value || null));
-    // a pick leaves the menu open beside the analysis, so the next one is one click away
-    // (it closes with the Analysis button, Esc or a click elsewhere)
+    // Choosing a layer leaves the menu open, so the next one is one click away.
     i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!i.checked) { i.checked = true; setLens(i.value || null); } } });
   });
   $('lens-btn').classList.toggle('is-on', !!state.lens);
 }
 
-// One analysis layer at a time. Switching layers replaces the drawer's content in place (it never stacks
-// another card): the new view rises in briefly from where the old one was, and a newer switch mid-way
-// cancels the running one.
+// Switching layers replaces the drawer's content in place; a newer switch cancels the running one.
 let lensShown = null, lensAnim = null;
 // Open, redraw or close the analysis layer beside the map.
 function renderLens(ctx) {
@@ -555,8 +534,7 @@ function renderLens(ctx) {
   requestAnimationFrame(() => {
     try {
       l.render(ctx);
-      // Each layer writes its finding after drawing its chart, so the chart's box can shrink after it was
-      // measured. If the drawing no longer fits its box, draw it once more at the settled size.
+      // Redraws a chart once more if its finding shrank the box after it was measured.
       const view = box.querySelector(`.lens-view[data-lens="${l.id}"]`);
       const chart = view?.querySelector('.chart'), svg = chart?.querySelector('svg');
       if (svg && svg.getBoundingClientRect().bottom > chart.getBoundingClientRect().bottom + 1) l.render(ctx);
@@ -579,11 +557,7 @@ function setLens(id, { focus = false } = {}) {
   if (focus && state.lens) $('lens-title').focus({ preventScroll: true });
 }
 
-// ---- deeper levels ------------------------------------------------------------------------------------------------------
-// Going down from the map: remember exactly where the map is, then open the level out of the building
-// itself. The X-Ray grows from the building's point on the map while the map eases in behind it, and
-// it starts only once the X-Ray has drawn, so nothing pops in afterwards. Going back reverses it into
-// the same point. Any newer move cancels a running one; reduced motion swaps instantly.
+// Opening a deeper level remembers the map, grows the level out of the building and starts once it has drawn.
 let revealFrom = null; // client point the next depth level opens out of
 // Open a deeper level from the map, remembering the map's place and where to reveal from.
 function goDeep(hash) {
@@ -615,10 +589,10 @@ function openDepth(kind, page = null, after, { reveal: revealMs = REVEAL.open } 
   const from = revealFrom; revealFrom = null;
   $('depth').hidden = false;
   $('depth').inert = false;
-  // no default fade when the reveal replaces it, or when the level is already open (re-running the fade would
-  // flash the map through it between two levels)
+  // No default fade when the reveal replaces it or the level is already open, so the map never flashes through.
   $('depth').classList.toggle('is-revealing', !!from || (prev !== 'map' && wasShown));
   if (from) { $('depth').style.visibility = 'hidden'; holdStage(revealMs + 60); } // hold until the level has drawn; 3D waits for the motion
+  // Starts the reveal, or simply shows the level.
   const reveal = () => { if (from && state.depth === kind) revealDepth(from, revealMs); else $('depth').style.visibility = ''; };
   for (const id of ['map-wrap', 'rail-left', 'rail-right']) $(id).inert = true;
   if (document.body.classList.contains('story-detail')) $('rail-right').inert = false;
@@ -667,11 +641,11 @@ function closeDepth() {
   // focus goes back to the button that opened the level
   if (!story?.active() && (was === 'xray' || was === 'compare')) requestAnimationFrame(() => { if (state.depth === 'map') $('place').querySelector('[data-act=inspect]')?.focus({ preventScroll: true }); });
   const d = $('depth');
+  // Hides the closed level once the map is back.
   const done = () => { if (state.depth !== 'map') return; d.hidden = true; d.inert = false; if (was === 'xray') parkXray(); };
   // Back from a building's X-Ray or comparison: the level closes back into the building on the map.
   const pt = !reducedMotion() && !story?.active() && (was === 'xray' || was === 'compare') && !d.hidden ? placeOrigin() : null;
-  // In the story the stage fades out over the map instead of vanishing in one frame (a newer chapter
-  // reopening the stage cancels it through stopReveal, since it shares the 'reveal' id).
+  // In the story the stage fades out over the map instead of vanishing in one frame.
   if (!pt && story?.active() && !reducedMotion() && !d.hidden) {
     d.inert = true;
     d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: STORY_FADE, easing: 'ease-out', id: 'reveal' }).finished.then(done, () => {});
@@ -682,11 +656,7 @@ function closeDepth() {
   closeInto(pt).then(done, () => {});
 }
 
-// ---- the map's Compare mode -------------------------------------------------------------------------------------------------
-// While it is on, choosing a building (a map marker, the address search, the buildings-in-view list) fills
-// Building A or B instead of opening its card. The card in the left rail shows both slots, which one the next
-// building fills, and Replace / Remove for each; Compare opens the shared comparison with exactly that pair,
-// whatever their scores. Leaving the mode (×, Esc, the Compare tool again) restores normal selection.
+// The map's Compare mode: choosing a building fills Building A or B instead of opening its card.
 function setPick(on) {
   if (!!state.pick === on) return;
   state.pick = on ? { a: null, b: null, slot: 'a' } : null;
@@ -704,6 +674,7 @@ function pickBuilding(rsn, { fly = false } = {}) {
   const pm = M.byPeriod[state.period];
   const r = pm.latestByRsn.get(rsn);
   if (!r) { live.textContent = `That building has no evaluation in the ${pm.P.long}. Choose another one.`; return; }
+  // The other compare slot.
   const other = (s) => (s === 'a' ? 'b' : 'a');
   const slot = p.slot ?? (!p.a ? 'a' : !p.b ? 'b' : 'b');   // both chosen and no slot picked: the new one replaces B
   if (p[other(slot)] === rsn) { live.textContent = `${titleCase(r.address)} is already Building ${other(slot).toUpperCase()}. Choose a different building.`; return; }
@@ -725,6 +696,7 @@ function renderPick() {
     ? `Comparing inspection items uses the 2023 – now scoring system. <button type="button" class="link-btn" id="pick-cur">Switch to 2023 – now</button>`
     : 'Zoom in and select two buildings on the map, or search for an address above. They don’t need the same score.';
   $('pick-cur')?.addEventListener('click', () => setPeriod('cur'));
+  // The HTML for one compare slot.
   const slotHtml = (k) => {
     const r = p[k] && pm.latestByRsn.get(p[k]);
     const L = k.toUpperCase();
@@ -837,6 +809,7 @@ function render(after) {
 
 // Form controls always mirror the state (the story changes state without the reader touching them).
 function syncControls() {
+  // Ticks the radio button that matches a value.
   const check = (name, v) => document.querySelectorAll(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === String(v ?? '')));
   check('period', state.period);
   check('map-show', state.mapShow);
@@ -851,6 +824,7 @@ function syncControls() {
 function renderMetaNotes() {
   const pm = M.byPeriod[state.period];
   $('period-note').innerHTML = `Evaluations from ${formatDate(pm.dates[0])} to ${formatDate(pm.dates[1])}.`;
+  // How many evaluations a scoring system leaves out.
   const ex = (e) => M.byPeriod[e].excluded;
   $('data-note').innerHTML = `City of Toronto Open Data,
     <a href="https://open.toronto.ca/dataset/apartment-building-evaluation/" target="_blank" rel="noopener">Apartment Building Evaluations</a>
@@ -871,6 +845,7 @@ function fillSearch() {
 
 // Connect the map's filters, search, scoring system and back button.
 function wireControls() {
+  // Calls fn with the value whenever a radio group changes.
   const radios = (name, fn) => document.querySelectorAll(`input[name="${name}"]`).forEach((i) => i.addEventListener('change', () => fn(i.value)));
   radios('period', (v) => {
     state.period = v;
@@ -927,6 +902,7 @@ function wireShell() {
     openShortlist({ M, era: state.period, eraLabel: M.byPeriod[state.period].P.label, onSelect: (rsn) => select(rsn),
       onInspect: (rsn) => goDeep(`#/xray/${rsn}`), opener: e.currentTarget });
   });
+  // Shows how many buildings are saved.
   const showCount = () => {
     const n = Shortlist.load().length;
     $('shortlist-count').textContent = n ? String(n) : '';
@@ -979,9 +955,7 @@ function wireShell() {
     themeStale = false; Atlas.restyle(); render();
   } });
 
-  // Entering from the homepage: a short crossfade where the browser supports it. The hero drawing and the
-  // map share a transition name, so the drawing settles into the map's box (a shared box, not a camera
-  // move: the two use different projections).
+  // Entering from the homepage crossfades, with the drawing settling into the map's box where the browser supports it.
   document.addEventListener('click', (e) => {
     // From the homepage (its links or the shared header), the map opens with the drawing settling into it.
     const a = e.target.closest('#home a[href^="#/"]') ?? (state.layer === 'home' ? e.target.closest('.site-bar a[href^="#/"]:not(.wordmark)') : null);
@@ -993,6 +967,7 @@ function wireShell() {
 
 // Enter the atlas from the homepage, with a crossfade where the browser supports it.
 export function enterWorkspace(hash) {
+  // Pushes the new address and routes to it.
   const swap = () => { history.pushState(null, '', hash); onRoute(); };
   if (!document.startViewTransition || reducedMotion()) { swap(); return; }
   document.documentElement.classList.add('vt-enter');
@@ -1026,14 +1001,13 @@ const app = {
   render,
   syncControls,
   setWard: (w) => setWard(w),
-  // One chapter: which level it happens at, how the map is framed and what runs after it is drawn.
-  // Each call supersedes the previous one: work still pending from an earlier chapter (a flight that
-  // was to end in the X-Ray, a chart waiting to draw) is dropped, so fast Next/Back never stacks up.
-  //   via: travel through the map first (fly to the building), then go down into its level from there.
+  // Shows one story step's level and map framing; each call drops work still pending from the previous step.
   present({ depth, mapTo, via, after }) {
     const seq = ++presentSeq;
+    // Whether this step is still the current one.
     const live = () => seq === presentSeq && story?.active();
     const done = after && (() => { if (live()) after(); });
+    // Frames the map once the wards have loaded.
     const frame = (to, opts) => Atlas.wardsLoaded().then(() => {
       if (!live() || !to) return;
       if (to.kind === 'city') Atlas.showCity();
@@ -1047,14 +1021,13 @@ const app = {
       frame(mapTo).then(() => Atlas.whenSettled()).then(() => { if (done) setTimeout(done, reducedMotion() ? 0 : 120); });
       return;
     }
-    // The flight down into a building only starts from the map; from another stage view (the comparison,
-    // a chart) the level simply crossfades in, so stepping Back never detours through the map.
+    // The flight down into a building starts only from the map; from another view the level simply crossfades in.
     if (via && state.depth === 'map' && !reducedMotion()) {
       closeDepth();
       renderMapLevel();
-      // An unhurried flight down to the building; once it has landed and the reader has had a beat to see
-      // where it is, the level opens out of it (a fallback timer covers a flight that never reports landing).
+      // Opens the level once the flight has landed, with a timer in case it never reports landing.
       let opened = false;
+      // Opens the X-Ray or comparison for this step, once.
       const open = () => {
         if (opened || !live()) return;
         opened = true;

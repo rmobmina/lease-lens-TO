@@ -1,5 +1,4 @@
-// The selective cutaway (dashboard/js/xray/cutaway.js): where the notch goes, how big it is and what it
-// exposes, checked on synthetic shapes and on the real massing of the test buildings.
+// Tests for where the cutaway notch goes and what it exposes, on synthetic shapes and real massing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,8 +8,10 @@ import { cleanRing, wingFrames, innerFrame, storeyLayout, pointInPoly } from '..
 import { cutawayPlan, notchSize, slotsFor, toWorld, facadeInNotch, clipSegment, removedShare, openedFacadeShare, facingCorner, SCENES } from '../dashboard/js/xray/cutaway.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// One building's massing entry.
 const entryOf = (rsn) => JSON.parse(readFileSync(path.join(root, `dashboard/data/massing/${Number(rsn) % 64}.json`), 'utf8'))[rsn];
 
+// The cutaway plan for one building's massing.
 function planFor(entry) {
   const bodies = entry.masses.filter((m) => !m.roof).map((m) => ({ ...m, rings: m.rings.map(cleanRing) }));
   const S = storeyLayout(entry, bodies);

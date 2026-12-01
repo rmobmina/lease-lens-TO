@@ -1,17 +1,4 @@
-// Inspection fingerprint: data transformations only (no DOM, no drawing).
-//
-// What the data says about the 2023+ item ratings (checked against the CSV, see the
-// process book in docs/process-book/inspection-fingerprint.md):
-//   - Each evaluation (one row = one building on one inspection date) rates up to 50 items.
-//   - Values are 0, 1, 2, 3 or "N/A". 3 is the top mark: the proactive score tracks
-//     100 × (mean item rating ÷ 3) (r = 0.97 between mean rating and overall score).
-//   - "NO OF AREAS EVALUATED" equals the number of items that are not N/A, so N/A means
-//     "not assessed / doesn't apply", NOT a low mark. N/A is never counted as a problem here.
-//   - The City's open data page doesn't publish words for each value, so we describe ratings
-//     by number ("rated 1 of 3") rather than inventing labels such as "failed".
-//
-// Unit of analysis: each building's LATEST evaluation in the current scoring system
-// (the same rule the rest of the dashboard uses). Earlier inspections are not averaged in.
+// Data for the building comparison: each building's latest current-system ratings by category, where N/A is never counted as low.
 
 import { PERIODS } from './model.js';
 import { ZONE_ORDER, zoneByKey } from './xray-model.js';
@@ -20,13 +7,11 @@ export const SCALE_MAX = 3;
 export const LOW_MAX = 1;          // "low mark" = rated 0 or 1, the two lowest marks
 export const UNCOMMON_SHARE = 0.05; // a low mark is "uncommon" if < 5% of rated buildings get one on that item
 
-// The five inspection categories are the Building X-Ray's (xray-model.js): same names, same items and same order
-// on every screen, so what a reader sees in one view can be found in the other.
+// The five inspection categories are the X-Ray's, in the same order, so every view groups items alike.
 const ZONES = ZONE_ORDER.map((k) => zoneByKey.get(k));
 export const FP_GROUPS = ZONES.map((z) => ({ key: z.key, short: z.short, label: z.label, note: z.note, items: [...z.items.cur] }));
 
-// Per item: how every building's latest evaluation rated it.
-// Denominator for every share = buildings where the item was rated (N/A and blank excluded).
+// How every building's latest evaluation rated each item, as shares of the buildings where it was rated.
 export function itemStats(latest, cats, labelFn) {
   const known = new Set(FP_GROUPS.flatMap((g) => g.items));
   const groups = FP_GROUPS.map((g) => ({ ...g, items: g.items.filter((c) => cats.includes(c)) }));   // a copy: sorted below
@@ -55,8 +40,7 @@ export function itemStats(latest, cats, labelFn) {
         zeroShare: rated ? dist[0] / rated : 0,
       });
     }
-    // Stable order inside each group: most often low-rated first, so every fingerprint
-    // (and the Toronto overview) puts the same item in the same place.
+    // Most often low-rated items come first, so every building lists items in the same order.
     g.items.sort((a, b) => stats.get(b).lowShare - stats.get(a).lowShare || stats.get(b).belowTopShare - stats.get(a).belowTopShare || d3.ascending(a, b));
   }
   return { groups, stats };
@@ -87,20 +71,16 @@ export function buildingProfile(rec, layout) {
   };
 }
 
-// ---- the two scoring systems -----------------------------------------------------------------------------
-// Each system's rating scale; "low" is the dashboard's own cut-off for that system (model.js PERIODS).
+// Each system's rating scale, with "low" taken from PERIODS in model.js.
 export const SCALES = {
   cur: { era: 'cur', min: 0, max: 3, lowMax: PERIODS.cur.poorMax, system: '2023 – now', range: '0–3' },
   pre: { era: 'pre', min: 1, max: 5, lowMax: PERIODS.pre.poorMax, system: '2017 – 2023', range: '1–5' },
 };
 
-// Where the 2017 – 2023 system's 20 items sit among the five categories (again the X-Ray's placement). This lets a
-// pair from the two systems be read category by category; it is NOT an item-for-item match. The two systems share
-// only one item identifier (GRAFFITI), and rate it on different scales, so no rating is ever compared across them.
+// Where the old system's items sit in the five categories, for reading a cross-system pair by category only, never item by item.
 export const FP_PRE_PLACE = Object.fromEntries(ZONES.map((z) => [z.key, z.items.pre]));
 
-// A building evaluated only under the 2017 – 2023 system, laid out on the same five areas (its own items, in the
-// order above). Same shape as buildingProfile, so every view draws both the same way.
+// A 2017-2023 building's ratings laid out on the same five categories as buildingProfile.
 export function eraProfile(rec, cats, labelFn) {
   const S = SCALES[rec.era];
   const naSet = new Set(rec.naCats ?? []);
@@ -119,15 +99,7 @@ export function eraProfile(rec, cats, labelFn) {
   return { rec, groups, era: rec.era, scale: S, rated: rated.length, na: all.filter((i) => i.status === 'na').length, low: rated.filter((i) => i.low), uncommon: [], belowTop: rated.filter((i) => i.rating < S.max).length };
 }
 
-// ---- every item, side by side ------------------------------------------------------------------------------
-// One row per inspection item, grouped by area. Items are matched by their inspection identifier (the City's
-// column name), so an item keeps its row even when only one building has a rating for it. Each side's cell:
-//   rated    a real rating (0 is a rating, never "missing"); `low` uses that building's own system
-//   na       the item doesn't apply / wasn't assessed (N/A)
-//   blank    nothing was recorded
-//   absent   the item isn't part of that building's scoring system
-// `comparable`: both sides rated on the same scale (same system). Only comparable rows can count as "rated
-// differently"; a low rating on either side always counts as "rated low in either building".
+// Every item side by side, matched by the City's column name; only same-system rows can count as "rated differently".
 export const ITEM_FILTERS = ['all', 'diff', 'low'];
 // One row per item group comparing two buildings' ratings.
 export function pairRows(pa, pb) {
@@ -136,6 +108,7 @@ export function pairRows(pa, pb) {
     const gb = pb.groups[gi];
     const ia = new Map(ga.items.map((i) => [i.col, i])), ib = new Map(gb.items.map((i) => [i.col, i]));
     const cols = [...ga.items.map((i) => i.col), ...gb.items.map((i) => i.col).filter((c) => !ia.has(c))];
+    // One building's cell for an item row, or "absent" when the item isn't in its system.
     const cell = (it) => (it ? { status: it.status, rating: it.rating, low: it.low, uncommon: it.uncommon } : { status: 'absent', rating: null, low: false, uncommon: false });
     const rows = cols.map((col) => {
       const a = cell(ia.get(col)), b = cell(ib.get(col));
@@ -154,8 +127,7 @@ export function pairRows(pa, pb) {
 // True when a row passes the comparison filter.
 export const rowMatches = (row, filter) => (filter === 'diff' ? row.diff : filter === 'low' ? row.low : true);
 
-// The one-line observation under the two summaries, as data (the view words it). Score wording only when the two
-// systems are comparable; with equal scores it points at the clearest inspection difference, if there is one.
+// The one-line observation about a pair, as data for the view to word.
 export function pairObservation(pa, pb) {
   if (pa.era !== pb.era) return { kind: 'systems' };
   const groups = pairRows(pa, pb);
@@ -171,8 +143,7 @@ export function pairObservation(pa, pb) {
   return { kind: 'same', diffRows: rows.filter((r) => r.diff).length };
 }
 
-// Which of the four rating steps a mark is on its own system's scale, worst first:
-//   lowest · low (the two "low" marks) · mid (below the top mark) · top
+// The four rating steps on each system's scale, worst first.
 export const RATING_STEPS = ['lowest', 'low', 'mid', 'top'];
 // Which step of the scale a rating falls on: lowest, low, mid or top.
 export const ratingStep = (v, S) => (v <= S.lowMax ? (v === S.min ? 'lowest' : 'low') : v === S.max ? 'top' : 'mid');
@@ -183,15 +154,12 @@ export function stepCounts(items, S) {
   return n;
 }
 
-// The paired profile (sections/fp-profile.js): one row per category for two buildings, showing the FULL spread of
-// ratings (not only the low ones), so a building with nothing rated low still shows where its points went.
-//   mix     = how many rated items are on each step
-//   share   = items rated low ÷ items rated in that category (null if it wasn't rated: never 0)
-//   strong  = the (at most two) categories where the buildings differ most. One is emphasised only if the
-//             low-rated counts differ, so equal rows are never made to look different.
+// One row per category for two buildings, with the full spread of ratings and at most two rows emphasised where low counts differ.
 export function pairedProfile(pa, pb) {
+  // One building's side of a category row.
   const side = (g, S) => ({ low: g.low, rated: g.rated, share: g.rated ? g.low / g.rated : null, mix: stepCounts(g.items, S), items: g.items });
   const rows = pa.groups.map((ga, i) => ({ key: ga.key, label: ga.label, a: side(ga, pa.scale), b: side(pb.groups[i], pb.scale) }));
+  // The gap between the two buildings' low-rating shares in a row.
   const gap = (r) => Math.abs((r.a.share ?? 0) - (r.b.share ?? 0));
   const ranked = rows.filter((r) => r.a.low !== r.b.low && gap(r) > 0).sort((x, y) => gap(y) - gap(x) || x.key.localeCompare(y.key));
   const strong = new Set(ranked.slice(0, 2).map((r) => r.key));
@@ -199,8 +167,7 @@ export function pairedProfile(pa, pb) {
   return { rows };
 }
 
-// How different two profiles are: sum of rating gaps on items both buildings had rated,
-// plus a bonus for low marks that only one of them has. Used only to pick telling examples.
+// How different two buildings' ratings are, used only to pick telling examples.
 export function profileDistance(a, b, cats) {
   let d = 0;
   for (const c of cats) {
@@ -221,9 +188,7 @@ export function scoreOptions(latest) {
   return d3.rollups(latest, (v) => v.length, (r) => r.score).filter(([, n]) => n >= 2).sort((a, b) => b[0] - a[0]).map(([score, n]) => ({ score, n }));
 }
 
-// Example pairs with the SAME overall score: the k-th building with the most low marks
-// next to the k-th building with the fewest (ties broken by how different they look).
-// Deterministic, so the default view is the same for every reader.
+// Example pairs with the same score: the building with the most low marks next to the one with the fewest, chosen the same way for everyone.
 export function sameScorePairs(latest, score, cats) {
   const pool = latest.filter((r) => r.score === score);
   if (pool.length < 2) return [];
@@ -243,11 +208,7 @@ export function sameScorePairs(latest, score, cats) {
   return pairs;
 }
 
-// For a building chosen by the reader: another building with the same score and the most
-// different profile. Falls back to the nearest score (within 1 point) if no exact match.
-// The suggested partner for a building the reader brought (from its Building Inspection, or typed in): a
-// building with exactly the same overall score in the same scoring system, the one whose ratings differ most.
-// No exact match means no suggestion (null): the comparison then waits for the reader to choose Building B.
+// Suggests a building with exactly the same score whose ratings differ most, or null when there is none.
 export function sameScoreMatch(rec, latest, cats) {
   const pool = latest.filter((r) => r.rsn !== rec.rsn && r.era === rec.era && r.score === rec.score);
   return pool.length ? d3.greatest(pool, (r) => profileDistance(rec, r, cats)) : null;

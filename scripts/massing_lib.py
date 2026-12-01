@@ -1,8 +1,4 @@
-"""Readers and geometry helpers for the City of Toronto 3D Massing shapefile (standard library only).
-
-The 2025 "WGS84" shapefile is actually stored in Web Mercator (EPSG:3857) metres; see its .prj.
-Each record is one PolygonZ building part with heights above ground (MIN/MAX/AVG_HEIGHT, metres).
-"""
+# Reads the 3D Massing shapefile (stored in Web Mercator metres despite its name) and provides its geometry helpers.
 import math
 import struct
 
@@ -68,8 +64,8 @@ def record_bbox(shp, offset_words):
     return struct.unpack('<4d', head[4:36])
 
 
+# Reads one polygon record as a list of rings, ignoring heights.
 def read_polygon(shp, offset_words):
-    """Returns a list of rings [[(x, y), ...], ...] in source coordinates (Z ignored)."""
     shp.seek(offset_words * 2 + 8)
     head = shp.read(44)
     stype, = struct.unpack('<i', head[:4])
@@ -85,8 +81,8 @@ def read_polygon(shp, offset_words):
     return rings
 
 
+# Returns a ring's signed area, positive when it runs counter-clockwise.
 def ring_area(r):
-    """Signed shoelace area (positive = counter-clockwise)."""
     a = 0.0
     for i in range(len(r)):
         x0, y0 = r[i]
@@ -95,9 +91,8 @@ def ring_area(r):
     return a / 2
 
 
+# Groups shapefile rings into outer rings with the holes they contain.
 def group_rings(rings):
-    """Shapefile convention: outer rings clockwise, holes counter-clockwise.
-    Returns polygons [(outer, [holes])]. Holes are attached to the outer ring that contains them."""
     outers, holes = [], []
     for r in rings:
         if len(r) < 4:
@@ -148,8 +143,8 @@ def ring_dist(p, r):
     return min(seg_dist(p, r[i], r[(i + 1) % len(r)]) for i in range(len(r)))
 
 
+# Simplifies a closed ring with the Douglas-Peucker method, keeping at least four points.
 def simplify(r, tol):
-    """Douglas-Peucker on a closed ring (keeps at least 4 points)."""
     if len(r) <= 5:
         return r
     pts = r[:-1] if r[0] == r[-1] else r[:]

@@ -1,8 +1,4 @@
-/* Fitted pages: Compare ("Same score, different story"), About and Help.
-   Same contract as the Building Explorer (building.css): on a laptop the page is fitted to the window and never
-   scrolls. Long content is swapped (tabs), collapsed (one disclosure open at a time) or moved to a dialog, never
-   stacked. Below --bx-min-h of height, or on narrow screens, the view scrolls as a whole instead of clipping.
-   Every value comes from tokens.css; hierarchy is carried by type and space, borders only where they divide. */
+/* Fitted pages (Compare, About, Help) fit the window on a laptop and scroll as a whole on short or narrow screens. */
 
 /* ---- the shell: the depth level is a flex column, the view fills what the bar leaves ------------------------ */
 body[data-depth="compare"]:not(.is-story) .depth,
@@ -11,8 +7,7 @@ body[data-depth="compare"]:not(.is-story) .depth-body,
 body[data-depth="page"] .depth-body { flex: 1; min-height: 0; display: flex; }
 body:not(.is-story) .fp-view:not([hidden]),
 .depth .page-view:not([hidden]) { flex: 1; min-height: 0; min-width: 0; display: flex; padding: var(--space-5) var(--space-6); overflow: auto; }
-/* Compare fills the window and pages its rows to the space that is left (fp-fit.js). Below --fp-min-h of room the
-   page keeps that height and scrolls as a whole, so nothing is squeezed out of view on a short window. */
+/* Compare pages its rows to the space left, and scrolls as a whole below --fp-min-h. */
 :root { --fp-min-h: 640px; }
 body:not(.is-story) .fp-view:not([hidden]) { overflow-x: hidden; overflow-y: auto; }
 .depth .page-view:not([hidden]) > .page { flex: 1; width: 100%; height: 100%; min-height: var(--bx-min-h); margin: 0 auto; padding: 0; }
@@ -36,8 +31,7 @@ body:not(.is-story) .fp-profile { margin: 0; }
 /* the fit box: the rows' space, measured by fp-fit.js; rows beyond it go to the next page, never out of view */
 body:not(.is-story) .fp-fit { flex: 1; min-height: 0; overflow: hidden; }
 
-/* Every item: the filters, then one matrix on a white surface that scrolls inside the panel (its column headers
-   stay in view, so both buildings are always labelled) */
+/* Every item: the filters, then one matrix whose column headers stay in view. */
 /* the rating legend: opened from "Item ratings" beside the tabs */
 .fp-legend { flex: none; margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--border); border-radius: var(--radius-md); }
 .fp-legend-btn[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
@@ -55,8 +49,7 @@ body:not(.is-story) .fp-city { flex: 1; min-height: 0; display: flex; flex-direc
 body:not(.is-story) .fp-city .fp-h2 { flex: none; font-size: var(--text-lg); }
 body:not(.is-story) .fp-city .fp-area-pick { flex: none; margin-top: var(--space-2); }
 body:not(.is-story) .fp-city-chart { flex: 1; min-height: 0; margin-top: var(--space-2); overflow: hidden; }
-/* longer context behind a disclosure; opened, it sits under the chart and the page scrolls to it. The chart keeps the
-   height it had (--fp-city-h, set when it opens), so both can be read together. "See less" closes it. */
+/* Longer context opens under the chart, which keeps its height so both can be read together. */
 .fp-city-more { flex: none; margin-top: var(--space-2); font-size: var(--text-sm); line-height: var(--leading-body); color: var(--ink-2); }
 .fp-city-more > summary, .fp-city-back { width: fit-content; min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: var(--weight-semibold); }
 .fp-city-more > summary:focus-visible, .fp-city-back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -167,8 +160,7 @@ body.is-story .fp-panels { display: block; }
   .page.help .help-grid p { font-size: var(--text-sm); }
 }
 
-/* Compare, By category: the chart and the pair at a glance share the panel's height. Below 900px the glance column
-   gives its room back to the chart (the cards still carry both scores). */
+/* By category: the chart and the glance column share the height; below 900px the chart takes it all. */
 body:not(.is-story) .fp-prof-main .fp-fit { flex: 1; }
 @media (max-height: 800px) {
   .fp-prof-main, .fp-g-card { padding: var(--space-2) var(--space-3); }

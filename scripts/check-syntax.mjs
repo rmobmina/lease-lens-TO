@@ -1,5 +1,4 @@
-// Parses every JavaScript file the site loads (node --check), so a syntax error fails fast.
-// The site has no build step; this plus `npm test` is its validation.
+// Parses every JavaScript file the site loads, so a syntax error fails fast (the site has no build step).
 import { readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';

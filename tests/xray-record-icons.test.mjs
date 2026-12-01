@@ -1,5 +1,4 @@
-// Record tiles on the inspection board: each record item has its own icon and short name (record-icons.js),
-// shared by the 3D board (canvas Path2D) and the overlay copy (inline SVG).
+// Tests that each record item has its own icon and short name, shared by the 3D board and its overlay.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

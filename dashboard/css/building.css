@@ -1,11 +1,4 @@
-/* Building Explorer (the X-Ray route): one building, three views — Inspection, Compare, History.
-   Every value comes from tokens.css. One spacing scale (4/8/12/16/24/32/48), one border (--border), one radius
-   for surfaces (--radius-md), and one rule for containers: a view is at most two sibling surfaces on the page
-   background, never boxes inside boxes.
-
-   Desktop layout never scrolls: the view is a flex column fitted to the window (header, tabs, one pane), and
-   each pane is a grid of fixed regions whose charts measure the room they are given. When a window is too short
-   or zoomed for that (under --bx-min-h), the view scrolls as a whole instead of clipping anything. */
+/* The Building X-Ray page: at most two surfaces per view, and on desktop the view fits the window without scrolling. */
 
 .link-btn { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
 
@@ -164,7 +157,7 @@ body:not(.is-story) .xr-view > .xr-wrap[hidden] { display: none; }
 .xr-tile-chip.r-low { background: var(--fp-1); color: var(--fp-on-low); }
 .xr-tile-chip.r-lowest { background: var(--fp-0); color: var(--fp-on-low); }
 
-/* ---- the inspection explorer (side panel) ---------------------------------------------------------------------- */
+/* The X-Ray side panel: the category list and its items. */
 .xr-side { display: flex; flex-direction: column; overflow: hidden; }
 .xr-zones { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-3) var(--space-3); }
 .bx-side-head { padding: 0 var(--space-2) var(--space-3); }

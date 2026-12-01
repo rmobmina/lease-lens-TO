@@ -1,5 +1,4 @@
-// Q3: What are the most common problems found in Toronto apartment buildings?
-// Ranked horizontal bars: share of buildings whose latest evaluation rated the item poorly.
+// Common problems: the share of buildings whose latest evaluation rated each item low.
 
 import { itemProblemRates } from '../model.js';
 import { tip, pct, fmt, esc, svgIn, cssVar, empty, setFinding } from '../ui.js';
@@ -9,10 +8,7 @@ const TOP = 12;
 const MIN_RATED = 30;   // citywide and in large wards: an item rated in fewer buildings than this is listed, not ranked
 const MIN_FLOOR = 5;    // never rank a share from fewer buildings than this
 
-// How many buildings must have rated an item before it is ranked. A fixed 30 would leave small wards with nothing
-// to show (Ward 23 has 9 evaluated buildings), so a small selection needs ratings from at least half its buildings
-// instead, and never fewer than 5. Citywide and in wards of 60+ buildings this is still 30. Bars resting on fewer
-// than 30 buildings show their base ("3 of 9 bldgs"), so a small sample is never mistaken for a large one.
+// An item needs ratings from 30 buildings, or half a small ward's buildings (at least 5), before it is ranked.
 export const minRatedFor = (nBuildings) => Math.min(MIN_RATED, Math.max(MIN_FLOOR, Math.ceil(nBuildings / 2)));
 
 // The most common inspection problems chart, one page of items at a time.
@@ -46,8 +42,7 @@ export function renderProblems(ctx, state) {
     return;
   }
 
-  // As many rows as the panel has room for, a page at a time (the page never grows taller than the window).
-  // Every page uses the same scale, so bars compare across pages.
+  // Shows as many rows as fit, a page at a time, on one shared scale.
   const narrow = box.clientWidth < 640;
   const rowH = narrow ? 40 : 30;
   pager.hidden = false;                       // measured with the pager in place
@@ -71,6 +66,7 @@ export function renderProblems(ctx, state) {
   const barColor = cssVar('--low-10');   // these are poor ratings: red, as everywhere
   // The guided story can highlight one group of items (ctx.highlight: a Set of item columns).
   const hl = ctx.highlight;
+  // The bar colour for an item, greyed when another item is highlighted.
   const fillFor = (d) => (!hl ? barColor : hl.has(d.col) ? barColor : cssVar('--axis'));
 
   // light gridlines + top axis in %

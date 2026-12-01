@@ -4,8 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LeaseLens</title>
-  <!-- Apply the saved Display settings before anything paints, so a reload never flashes the defaults
-       (the same rules as apply() in js/display-settings.js). -->
+  <!-- Applies the saved Display settings before anything paints, so a reload never flashes the defaults. -->
   <script>try { var d = document.documentElement, s = JSON.parse(localStorage.getItem('lease-lens-display') || 'null') || { theme: localStorage.getItem('lease-lens-theme') };
     if (s.theme === 'dark' || s.theme === 'light') d.dataset.theme = s.theme;
     if (s.text === '115' || s.text === '130') d.dataset.text = s.text;
@@ -356,7 +355,7 @@
               </div>
 
               <div class="bx-panes">
-                <!-- Inspection: the model is the hero; a compact explorer of the five categories beside it -->
+                <!-- Inspection: the 3D model, with the five categories listed beside it. -->
                 <div class="xr-grid xr-pane" id="xr-pane-model" role="tabpanel" aria-labelledby="xr-tab-model">
                   <article class="xr-stage-card" id="xr-stage-card" aria-label="3D model of the building">
                     <div class="xr-toolbar" role="toolbar" aria-label="Model controls">
@@ -425,9 +424,7 @@
             </div>
           </section>
 
-          <!-- Compare buildings: the one comparison view. Opened from "Same score, different story" (#/compare, an
-               example pair), from a building's inspection (#/compare/<RSN>: that building as A, a same-score B
-               suggested) and from the map's Compare mode (#/compare/<A>/<B>: exactly that pair). -------------- -->
+          <!-- Compare buildings: opened with an example pair, one building and a suggested match, or an exact pair. -->
           <section class="view fp-view" data-view="compare" aria-labelledby="fp-title" hidden>
             <div class="fp-wrap">
               <header class="fp-intro">
@@ -451,8 +448,7 @@
               </div>
 
               <div id="fp-main" class="fp-main">
-                <!-- The two buildings, side by side (the first on the left in every view): each card is its address search,
-                     showing the building's address, then its score, inspection date and a link to the inspection. -->
+                <!-- The two buildings side by side: each card is an address search with the score, date and a link. -->
                 <div class="fp-sum" role="group" aria-label="The buildings being compared">
                   <div class="fp-card" data-slot="a">
                     <p class="fp-card-name" id="fp-a-name" aria-hidden="true"></p>
@@ -471,8 +467,7 @@
                 <p class="fp-verdict" id="fp-verdict" aria-live="polite"></p>
                 <p class="visually-hidden" id="fp-status" aria-live="polite"></p>
 
-                <!-- One view at a time, swapped in place: the page never grows taller than the window. Each view fits its
-                     panel; rows that don't fit are paged (fp-fit.js), never scrolled. -->
+                <!-- One view at a time; rows that don't fit are paged, never scrolled. -->
                 <div class="fp-pair" id="fp-pair">
                 <div class="bx-nav fp-nav">
                   <div class="xr-tabs" role="tablist" aria-label="Comparison views">
@@ -568,8 +563,7 @@
             <div class="story-visual" id="story-visual"></div>
           </section>
 
-          <!-- About: one reading column. The first screen says what LeaseLens is and how to use it; the detail
-               (data, sources and method, limitations) sits behind one disclosure pattern, closed by default. -->
+          <!-- About: what LeaseLens is and how to use it, with the details behind closed disclosures. -->
           <section class="view page-view about-view" data-view="about" aria-labelledby="about-title" hidden>
             <article class="page about">
               <div class="about-main">

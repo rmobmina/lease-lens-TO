@@ -1,12 +1,4 @@
-// Building X-Ray: camera fitting. Pure (no Three.js), tested in Node.
-//
-// Given the points that make up the visible model (footprint corners at the lowest and highest visible
-// heights and site elements included), a fixed view direction, the vertical field of
-// view, the canvas aspect ratio and a safe area, find the camera position that brings the model as close
-// as possible while every point projects inside the safe area. With the orientation fixed, each
-// screen-edge constraint is linear in the camera position, and the horizontal and vertical constraints
-// separate, so the answer is exact (no iteration): the depth is the tightest of the two axes, and the
-// sideways and vertical offsets are centred in their feasible ranges.
+// Finds the exact camera position that brings the model closest while every point stays inside the safe area (pure, tested in Node).
 
 // Three.js spherical convention: theta = azimuth about +Y from +Z, phi = polar angle from +Y.
 export function viewBasis(theta, phi) {
@@ -21,8 +13,7 @@ export function viewBasis(theta, phi) {
 // The dot product of two 3D vectors.
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-// points: [[x, y, z]]; insets: fractions of the canvas kept free on each side {l, r, t, b}
-// returns { position, target, distance } — target lies on the view axis at the depth of the model centre
+// Fits the camera to these points for a fixed view direction, and returns its position, target and distance.
 export function fitView(points, { theta, phi, fov, aspect, insets = {}, near = 0.5 }) {
   const { f, r, u } = viewBasis(theta, phi);
   const tv = Math.tan((fov * Math.PI) / 360), th = tv * aspect;
@@ -59,11 +50,7 @@ export function projectAll(points, { position, theta, phi, fov, aspect }) {
   });
 }
 
-// Keep the camera out of the building. The building is a vertical prism: the convex hull of its footprint
-// (Three.js [x, z] pairs, either winding) grown by `margin`, from below ground up to `top + margin`.
-// If the camera at `cam` is inside it, return the point where the line of sight from `target` through the
-// camera leaves the prism (the camera backs out along its own view line, so the view doesn't swing);
-// otherwise return null.
+// Keeps the camera out of the building by backing it out along its line of sight, or returns null if it is outside.
 export function pushOutside(target, cam, hull, top, margin = 2) {
   const dx = cam[0] - target[0], dy = cam[1] - target[1], dz = cam[2] - target[2];
   const s = Math.hypot(dx, dy, dz);
@@ -73,6 +60,7 @@ export function pushOutside(target, cam, hull, top, margin = 2) {
   for (let i = 0; i < hull.length; i++) { const p = hull[i], q = hull[(i + 1) % hull.length]; a += p[0] * q[1] - q[0] * p[1]; }
   const sg = a > 0 ? 1 : -1;
   let t0 = -Infinity, t1 = Infinity;
+  // Narrows the allowed range along the ray for one constraint.
   const clip = (nd, rhs) => {                 // constraint along the ray: λ·nd ≤ rhs
     if (Math.abs(nd) < 1e-12) return rhs >= 0;
     if (nd > 0) t1 = Math.min(t1, rhs / nd); else t0 = Math.max(t0, rhs / nd);

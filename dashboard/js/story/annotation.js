@@ -1,12 +1,11 @@
-// StoryAnnotation: a short callout pinned next to a mark in a workspace view (a ward row, the
-// history chart). It follows its target while the page scrolls or resizes, hides when the target is
-// out of view, and is hidden from assistive technology because the same sentence is in the story panel.
+// A short callout pinned beside a mark during the story, hidden from screen readers because the panel says the same.
 
 let note = null, target = null, raf = 0;
 
 // Point a short note at an element, waiting for it to appear.
 export function annotate(selector, text, { tries = 40 } = {}) {
   clearAnnotation();
+  // Waits for the target to appear, then pins the callout beside it.
   const find = (left) => {
     const el = document.querySelector(selector);
     if (!el) { if (left > 0) raf = requestAnimationFrame(() => setTimeout(() => find(left - 1), 60)); return; }

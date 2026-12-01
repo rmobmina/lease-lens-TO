@@ -1,12 +1,4 @@
-// Compare buildings: the pair at a glance, beside "By category".
-//
-//   Where the scores sit   every evaluated building's score as a histogram (grey), with the pair's scores marked
-//                          (navy first, blue second, each named by address underneath), so "83" reads as low,
-//                          typical or high. Equal scores share one marker. Only current-system buildings are placed.
-//   How items were rated   one 100% bar per building: its rated items split by mark (top, middle, low, lowest), in
-//                          the item-rating colours, with the counts. N/A and missing ratings are left out.
-//
-// Both are drawn to the space the column has, and redrawn when it changes.
+// The pair at a glance beside By category: where both scores sit in Toronto, and how each building's items were rated.
 
 import { esc, titleCase, fmt, pct, cssVar, tip, anchorEvent, signed, formatDate } from '../ui.js';
 import { lastChange } from '../model.js';
@@ -48,6 +40,7 @@ function drawScores(box, pa, pb, scores, era) {
   const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
     .attr('role', 'img');
   const hit = new Map(on.map(([s, p]) => [s, p]));
+  // The histogram bin a score falls in.
   const binOf = (s) => bins.find((b) => s >= b.x0 && s < b.x1);
   svg.append('g').selectAll('rect').data(bins).join('rect')
     .attr('class', (b) => `fp-g-bin${[...hit].filter(([, p]) => binOf(p.rec.score) === b).map(([k]) => ` is-${k}`).join('')}`)
@@ -69,11 +62,12 @@ function drawScores(box, pa, pb, scores, era) {
   for (const t of [lo, ...d3.range(Math.ceil(lo / 10) * 10, 101, 10)].filter((t, i, a) => a.indexOf(t) === i && (t === lo || t - lo >= 6))) {
     svg.append('text').attr('class', 'fp-g-tick').attr('x', x(t)).attr('y', H - 5).attr('text-anchor', t === 100 ? 'end' : t === lo ? 'start' : 'middle').text(t);
   }
-  // The pair: a line down to the axis and its score in a chip at the top (navy for the first building, blue for the
-  // second). Chips that would touch are nudged apart. Two equal scores share ONE marker and one caption.
+  // Marks each building's score on the histogram; equal scores share one marker.
   const name = (p) => esc(titleCase(p.rec.address));
+  // The share of buildings scoring below this score.
   const better = (sc) => pct(d3.bisectLeft(sorted, sc) / sorted.length);
   const same = on.length === 2 && pa.rec.score === pb.rec.score;
+  // The score markers, nudged apart so they never touch.
   const marks = (same ? [{ s: 'same', score: pa.rec.score, ps: [pa, pb] }] : on.map(([s, p]) => ({ s, score: p.rec.score, ps: [p] })))
     .map((d) => ({ ...d, x: x(d.score + 0.5), w: 14 + String(d.score).length * 8 })).sort((u, v) => u.x - v.x);
   marks.forEach((d) => { d.cx = Math.max(m.l + d.w / 2, Math.min(W - m.r - d.w / 2, d.x)); });
@@ -98,6 +92,7 @@ function drawScores(box, pa, pb, scores, era) {
   }
   const note = box.parentElement.querySelector('.fp-g-note');
   if (note) {
+    // A building's name with its colour key.
     const who = (s, p) => `<span class="fp-g-who is-${s}"><i aria-hidden="true"></i>${name(p)}</span>`;
     const off = [['a', pa], ['b', pb]].filter(([, p]) => p.era !== era);
     note.innerHTML = same
@@ -108,9 +103,7 @@ function drawScores(box, pa, pb, scores, era) {
   svg.attr('aria-label', `Scores of Toronto’s ${fmt.n(sorted.length)} evaluated buildings. Half score between ${q1} and ${q3}. ${same ? `Both buildings scored ${pa.rec.score}, higher than ${better(pa.rec.score)} of buildings.` : on.map(([, p]) => `${titleCase(p.rec.address)} scored ${p.rec.score}, higher than ${better(p.rec.score)} of buildings.`).join(' ')}`);
 }
 
-// How their scores changed: each building's previous score (left) to its latest (right), within its own scoring
-// system. The line is blue if it rose and red if it fell (grey if unchanged), the site's one meaning for those colours;
-// ▲ / ▼ and the signed change in the note say the same without colour. The end dots carry the building's own colour.
+// Draws each building's previous and latest score, blue if it rose and red if it fell, with arrows saying the same.
 export function renderChange(box, note, pa, pb, M) {
   if (!box) return;
   box.innerHTML = '';
@@ -134,10 +127,13 @@ export function renderChange(box, note, pa, pb, M) {
     svg.append('line').attr('class', 'fp-c-rail').attr('x1', xa).attr('x2', xb).attr('y1', y(t)).attr('y2', y(t)).attr('stroke-opacity', 0.35);
     svg.append('text').attr('class', 'fp-c-date').attr('x', 4).attr('y', y(t)).attr('dy', '0.35em').text(t);
   }
+  // The direction of a building's change.
   const dir = (d) => (d.c.delta > 0 ? 'up' : d.c.delta < 0 ? 'down' : 'same');
   // the two buildings' numbers would overlap when their scores are close: nudge the second label away
   const ends = { a: [], b: [] };
+  // Nudges a score label away from the other building's label.
   const place = (side, v) => { let py = y(v); for (const q of ends[side]) if (Math.abs(q - py) < 12) py = q + (py >= q ? 12 : -12); ends[side].push(py); return py; };
+  // The tooltip for one building's change.
   const tipHtml = (d) => `<div class="tt-title">${esc(titleCase(d.p.rec.address))}</div><dl>${d.c.prev ? `<dt>Previous</dt><dd><b>${d.c.prev.score}</b> · ${formatDate(d.c.prev.date)}</dd>` : ''}<dt>Latest</dt><dd><b>${d.c.latest.score}</b> · ${formatDate(d.c.latest.date)}</dd>${d.c.prev ? `<dt>Change</dt><dd><b>${signed(d.c.delta)}</b> points</dd>` : ''}</dl>`;
   for (const d of rows) {
     const g = svg.append('g').attr('class', `fp-c is-${d.s}`)
@@ -155,8 +151,11 @@ export function renderChange(box, note, pa, pb, M) {
     g.append('text').attr('class', 'fp-c-name').attr('x', xb + 36).attr('y', ly).attr('dy', '0.35em')
       .text(label.length * 7.5 > nameW - 36 ? `${label.slice(0, Math.max(6, Math.floor((nameW - 36) / 7.5) - 1))}…` : label);
   }
+  // A building's address in title case.
   const name = (p) => esc(titleCase(p.rec.address));
+  // A building's name with its colour key.
   const who = (s, p) => `<span class="fp-g-who is-${s}"><i aria-hidden="true"></i>${name(p)}</span>`;
+  // One building's change as a sentence.
   const sentence = (d) => (d.c.prev
     ? `${d.c.delta > 0 ? '▲' : d.c.delta < 0 ? '▼' : '='} <b>${d.c.prev.score} → ${d.c.latest.score}</b> (${d.c.delta ? `${signed(d.c.delta)}` : 'no change'}), ${formatDate(d.c.prev.date)} to ${formatDate(d.c.latest.date)}`
     : `only one evaluation${d.p.era === 'pre' ? ' in the 2017 – 2023 system' : ''} so far: <b>${d.c.latest.score}</b>`);

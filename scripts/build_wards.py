@@ -1,20 +1,4 @@
-"""Build the ward boundaries for the Explore map (dashboard/data/wards/toronto-wards.json).
-
-Source: City of Toronto Open Data, "City Wards" (25-ward model, December 2018), WGS84 GeoJSON:
-  https://open.toronto.ca/dataset/city-wards/
-  file: City Wards Data - 4326.geojson  -> data/raw/wards/city-wards-data-4326.geojson
-Open Government Licence - Toronto.
-
-What this does, and nothing else:
-  * keeps the ward code (AREA_SHORT_CODE, "01".."25", the same code as the WARD column of the
-    RentSafeTO files) and the ward name;
-  * simplifies each ring with Douglas-Peucker at TOL_M metres (shapes stay recognisable at city and
-    neighbourhood zoom; the outline can move by up to TOL_M);
-  * rounds coordinates to 5 decimals (about 1 m).
-No boundary is moved, merged or invented.
-
-Usage: python3 scripts/build_wards.py
-"""
+# Simplifies the City's 25 ward boundaries into dashboard/data/wards/toronto-wards.json for the Explore map.
 import json
 import math
 import os
@@ -39,8 +23,8 @@ def seg_dist(p, a, b):
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
+# Simplifies an open line with the Douglas-Peucker method.
 def simplify(pts, tol):
-    """Iterative Douglas-Peucker on an open polyline."""
     if len(pts) < 3:
         return pts
     keep = [False] * len(pts)

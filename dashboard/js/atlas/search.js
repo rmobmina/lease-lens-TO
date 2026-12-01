@@ -1,8 +1,4 @@
-// Address search: an ARIA 1.2 combobox (input + listbox), shared by the header search and the Compare
-// page's Building A / Building B fields. Type, ↑/↓ to move, Enter to pick, Esc to close.
-// Ranking: the whole address, then the address starts with the text, then a word starts with it, then it
-// appears anywhere. Common street words are matched in either form ("avenue" finds "AVE", "east" finds "E").
-// A linear scan of ~3,500 short strings takes well under a millisecond, so typing is not debounced.
+// Address search as an accessible combobox, shared by the header and the Compare fields; it ranks whole, starting and partial matches.
 
 import { esc, titleCase } from '../ui.js';
 
@@ -40,11 +36,7 @@ export function rankMatches(records, text, limit = 8) {
 
 let uid = 0;
 
-// source()         the records to search
-// describe(r)      the second line of an option (HTML)
-// onPick(r)        a building was chosen
-// suggest()        optional: { label, records } shown when the field is focused while empty
-// noMatch(text)    optional: the message when nothing matches (HTML)
+// Wires an address search box: source() lists records, describe(r) is an option's second line, onPick(r) is called on a choice.
 export function initSearch(input, list, { source, onPick, describe, suggest, noMatch, limit = 8 }) {
   const prefix = `cb${++uid}-opt-`;
   const status = document.createElement('p');
@@ -53,19 +45,20 @@ export function initSearch(input, list, { source, onPick, describe, suggest, noM
   input.after(status);
   let items = [], active = -1;
 
+  // Closes the suggestion list.
   const close = () => {
     list.hidden = true; items = []; active = -1;
     list.classList.remove('is-up');
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
   };
+  // Marks the active option for keyboard users and screen readers.
   const paint = () => {
     list.querySelectorAll('[role=option]').forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
     if (active >= 0) { input.setAttribute('aria-activedescendant', `${prefix}${active}`); list.querySelector(`#${prefix}${active}`)?.scrollIntoView({ block: 'nearest' }); }
     else input.removeAttribute('aria-activedescendant');
   };
-  // The list never leaves the window: it takes the room below the field, or flips above it when there is
-  // clearly more room there, and scrolls inside itself if the options need more than that.
+  // Places the list below the field, or above it when there is clearly more room there.
   const place = () => {
     const box = input.getBoundingClientRect();
     const below = window.innerHeight - box.bottom - 12, above = box.top - 12;
@@ -73,7 +66,9 @@ export function initSearch(input, list, { source, onPick, describe, suggest, noM
     list.classList.toggle('is-up', up);
     list.style.maxHeight = `${Math.max(120, Math.min(360, up ? above : below))}px`;
   };
+  // The HTML for one suggestion.
   const option = (r, i) => `<li role="option" id="${prefix}${i}" data-i="${i}"><b>${esc(titleCase(r.address))}</b><span>${describe(r)}</span></li>`;
+  // Opens the list with the matches for the typed text, or the suggestions when it is empty.
   const open = () => {
     const text = input.value.trim();
     let head = '';
@@ -96,6 +91,7 @@ export function initSearch(input, list, { source, onPick, describe, suggest, noM
     status.textContent = items.length ? `${items.length} ${text ? 'result' : 'suggestion'}${items.length === 1 ? '' : 's'}. Use the up and down arrows to choose.` : 'No results.';
     paint();
   };
+  // Picks the building at this position in the list.
   const pick = (i) => {
     const r = items[i];
     if (!r) return;

@@ -1,10 +1,4 @@
-// Compare buildings: the shared item rows. One row per inspection item with three columns (the item, the first
-// building's rating, the second building's rating), used by "Every item" (the whole matrix) and by "By category" (one area's rows when
-// it is opened), so an item always reads the same way wherever it appears.
-//
-// A rating is a compact numbered cell in a fixed position. Low ratings (that building's own low range) are
-// maple red, with the number always visible; 2 and 3 stay neutral. A real 0 is a filled cell; every missing state
-// is a word, never a number or an empty box: "N/A", "No rating recorded", "Not in this scoring system".
+// The item rows shared by Every item and By category: a numbered cell per rating, red when low, and words for missing ratings.
 
 import { esc, titleCase, pct, tip, anchorEvent } from '../ui.js';
 import { SCALES } from '../fingerprint-model.js';
@@ -38,22 +32,26 @@ export function colHead(P, slot) {
   return `<span class="fp-h-name">${esc(titleCase(p.rec.address))}</span><span class="fp-h-sub">${p.rec.score}/100${P.a.era !== P.b.era ? ` · rated ${p.scale.range}` : ''}</span>`;
 }
 
-// Item details on hover (anywhere on the row), keyboard focus and tap: the City's item name, both ratings and, for current-system items,
-// how often Toronto buildings got a low rating on it.
+// Shows an item's details on hover, focus or tap: its City name, both ratings and how often Toronto rated it low.
 export function bindItemTips(root, groups, P, live) {
   const byCol = new Map(groups.flatMap((g) => g.rows).map((r) => [r.col, r]));
+  // Highlights every row for one item.
   const hot = (col) => root.querySelectorAll('.fp-m-row').forEach((tr) => tr.classList.toggle('is-hot', tr.dataset.col === col));
   root.querySelectorAll('.fp-item').forEach((btn) => {
     const r = byCol.get(btn.dataset.col);
     if (!r) return;
+    // One building's rating as HTML.
     const val = (c, S) => (c.status === 'rated' ? `<b>${c.rating}</b> of ${S.max}${c.low ? ' (low)' : ''}` : MISSING_LONG[c.status]);
     const html = `<div class="tt-title">${esc(r.label)}</div>
       <div class="tt-sub">${esc(r.stat.groupLabel)} · City item name: ${esc(r.stat.official)}</div>
       <dl><dt>${esc(titleCase(P.a.rec.address))}</dt><dd>${val(r.a, P.a.scale)}</dd>
         <dt>${esc(titleCase(P.b.rec.address))}</dt><dd>${val(r.b, P.b.scale)}</dd>
         ${r.stat.rated ? `<dt>Toronto</dt><dd>${pct(r.stat.lowShare, 1)} of buildings rated it 0 or 1</dd>` : ''}</dl>`;
+    // The row's ratings as a sentence, for screen readers.
     const spoken = () => `${r.label}: ${titleCase(P.a.rec.address)} ${r.a.status === 'rated' ? `${r.a.rating} of ${P.a.scale.max}` : MISSING[r.a.status]}; ${titleCase(P.b.rec.address)} ${r.b.status === 'rated' ? `${r.b.rating} of ${P.b.scale.max}` : MISSING[r.b.status]}.`;
+    // Highlights the row and shows its tooltip.
     const show = () => { hot(r.col); tip.show(html, anchorEvent(btn)); if (live) live.textContent = spoken(); };
+    // Clears the highlight and hides the tooltip.
     const hide = () => { hot(null); tip.hide(); };
     const tr = btn.closest('tr');
     tr.addEventListener('mouseenter', (e) => { hot(r.col); tip.show(html, e); if (live) live.textContent = spoken(); });

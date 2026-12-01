@@ -1,12 +1,6 @@
-// Compare buildings: fitting rows to the window. The comparison never scrolls, neither the page nor a panel: rows
-// that don't fit are split into pages, with a range ("1–5 of 12") and Previous / Next.
-//
-// The space is measured, never guessed: the rows are laid out at their real width, font and Display text size
-// (so a wrapped label counts as the two lines it takes), then packed into pages that fit the box the panel
-// actually has after the app header, breadcrumb, controls and tabs. Re-run on any resize or setting change.
+// Fits comparison rows to the window by measuring them and splitting them into pages, so nothing scrolls.
 
-// Page boundaries for rows of the given heights within `avail` pixels: [[start, end), …]. A row taller than the
-// box still gets a page of its own, so every row stays reachable.
+// Splits rows of these heights into pages that fit `avail` pixels; a too-tall row gets a page of its own.
 export function pageBreaks(heights, avail) {
   const pages = [];
   let start = 0, h = 0;
@@ -18,15 +12,11 @@ export function pageBreaks(heights, avail) {
   return pages;
 }
 
-// Fit `rows` (elements inside `box`) to `box`'s height, showing the page that holds row `first`.
-//   fixed    the height inside the box that isn't rows (a table head, a caption), measured with every row shown
-//   pager    the element for the range and the buttons; shown only when there is more than one page
-//   label    what the rows are ("items", "areas"), for the range and the buttons' names
-//   onPage   called with the new first row when the reader pages
-// Returns the first row of the page shown.
+// Fits the rows to the box, showing the page that holds row `first`, and returns that page's first row.
 export function fitRows({ box, rows, pager, first = 0, label = 'rows', onPage, enabled = true }) {
   rows.forEach((r) => { r.hidden = false; });
   if (!enabled || !rows.length || !box.clientHeight) { pager.hidden = true; pager.innerHTML = ''; return 0; }
+  // Measures the rows and shows the page that holds the first row.
   const measure = () => {
     const heights = rows.map((r) => r.getBoundingClientRect().height);
     const content = box.firstElementChild?.getBoundingClientRect().height ?? 0;

@@ -1,8 +1,4 @@
-// Footprint geometry for the Building X-Ray: pure 2D maths on the matched massing rings.
-// No Three.js and no DOM, so it runs (and is tested) in Node.
-//
-// Coordinates are local metres from scripts/build_massing.py: x = east, y = north.
-// A ring is a flat array [x0, y0, x1, y1, ...] without a repeated closing point.
+// Pure 2D geometry on a building's massing rings (local metres, x east, y north), tested in Node.
 
 export const BUCKETS = 8; // façade orientation bins (45° each) used for the cutaway
 
@@ -35,8 +31,7 @@ export function pointInPoly(x, y, rings) {
   return pointInRing(x, y, rings[0]) && !rings.slice(1).some((h) => pointInRing(x, y, h));
 }
 
-// Every wall edge of a polygon with its OUTWARD normal (pointing away from the solid: out of the
-// outer ring, and into a courtyard for a hole), its length, angle and orientation bucket.
+// Every wall edge with its outward normal (into a courtyard for a hole), length, angle and orientation bucket.
 export function wallEdges(rings) {
   const out = [];
   let start = 0;
@@ -48,15 +43,13 @@ export function wallEdges(rings) {
       const len = Math.hypot(bx - ax, by - ay);
       if (len < 0.05) continue;
       const dx = (bx - ax) / len, dy = (by - ay) / len;
-      // left of travel is the ring's inside for a CCW ring. Outward from the solid is the ring's
-      // outside for the outer ring, and the ring's inside for a hole.
+      // Left of travel is inside for a counter-clockwise ring; outward is outside for the outer ring and inside for a hole.
       const leftIsInside = ccw;
       const outwardIsLeft = ri === 0 ? !leftIsInside : leftIsInside;
       const nx = outwardIsLeft ? -dy : dy, ny = outwardIsLeft ? dx : -dx;
       out.push({ ax, ay, bx, by, mx: (ax + bx) / 2, my: (ay + by) / 2, dx, dy, nx, ny, len, ang: Math.atan2(dy, dx), bucket: bucketOf(nx, ny), hole: ri > 0 });
     }
-    // corner turns: t0 / t1 = tan(half the turn) at the edge's start / end, positive at a convex
-    // corner (the wall turns away from its outside), negative at a re-entrant one
+    // Corner turns at each end of an edge: positive at a convex corner, negative at a re-entrant one.
     const own = out.slice(start);
     own.forEach((e, k) => {
       const p = own[(k - 1 + own.length) % own.length];
@@ -69,13 +62,9 @@ export function wallEdges(rings) {
   return out;
 }
 
-// How far a straight façade piece must run past each end of its wall edge so that neighbouring pieces
-// meet cleanly at the corner instead of leaving a notch or poking out. o0 / o1 = the piece's inner and
-// outer faces as distances outward from the wall line (o0 < o1). At a convex corner the outer face is
-// carried to the mitre line; at a re-entrant corner the piece is shortened so its outer face stops at
-// the mitre, or (for a piece that is all inside the wall line) lengthened to close the inside. Very sharp
-// corners are capped. Returns { len, shift } (shift: move the centre along the edge direction).
+// How far a façade piece must run past each end of its wall so neighbouring pieces meet cleanly at the corner.
 export function cornerSpan(e, o0, o1, cap = 2) {
+  // The extension past one end for a corner turn.
   const ext = (t = 0) => {
     const k = Math.min(Math.abs(t), cap);
     if (t >= 0) return Math.max(0, o1) * k;
@@ -85,9 +74,7 @@ export function cornerSpan(e, o0, o1, cap = 2) {
   return { len: Math.max(0.05, e.len + e0 + e1), shift: (e1 - e0) / 2 };
 }
 
-// A ring moved toward the solid by d metres (every edge shifted along its inward normal, vertices at
-// the intersections, mitres capped at 3d). ri = 0 for the outer ring, > 0 for a hole. Used for the floor
-// slabs, so their edges sit just behind the façade instead of in the same plane (z-fighting).
+// A ring moved inward by d metres, so floor slabs sit just behind the façade instead of z-fighting with it.
 export function insetRing(r, d, ri = 0) {
   const n = r.length / 2;
   if (n < 3 || !d) return [...r];
@@ -99,6 +86,7 @@ export function insetRing(r, d, ri = 0) {
     const ax = r[2 * k] - r[2 * p], ay = r[2 * k + 1] - r[2 * p + 1];
     const bx = r[2 * q] - r[2 * k], by = r[2 * q + 1] - r[2 * k + 1];
     const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+    // The inward normal of an edge.
     const nIn = (x, y, l) => (inwardIsLeft ? [-y / l, x / l] : [y / l, -x / l]);
     const [n1x, n1y] = nIn(ax, ay, la), [n2x, n2y] = nIn(bx, by, lb);
     let mx = n1x + n2x, my = n1y + n2y;
@@ -134,6 +122,7 @@ export function corners(r, minTurn = 0.35) {
 // The convex hull of a set of points (monotone chain).
 export function convexHull(p) {
   const pts = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  // The cross product of OA and OB.
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower = [], upper = [];
   for (const q of pts) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), q) <= 0) lower.pop(); lower.push(q); }
@@ -141,9 +130,7 @@ export function convexHull(p) {
   return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
-// A rectangle for the illustrative layout: the minimum-area oriented box of the footprint's hull,
-// shrunk (and if needed shifted toward the shape's bulk) until its corners and edge midpoints are
-// inside the real footprint. u is the long axis; A ≥ B are half sizes.
+// The largest oriented rectangle, shrunk until its corners and edge midpoints are inside the footprint.
 export function innerFrame(rings) {
   const r = rings[0];
   const pts = [];
@@ -163,6 +150,7 @@ export function innerFrame(rings) {
   let { ux, uy, vx, vy, A, B } = best;
   let cx = best.u * ux + best.v * vx, cy = best.u * uy + best.v * vy;
   if (B > A) { [ux, uy, vx, vy, A, B] = [vx, vy, -ux, -uy, B, A]; }
+  // Whether a rectangle at this scale and offset fits inside the footprint.
   const fits = (s, ox, oy) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 0]]
     .every(([i, j]) => pointInPoly(ox + (ux * A * i + vx * B * j) * s, oy + (uy * A * i + vy * B * j) * s, rings));
   const centroid = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length], [0, 0]);
@@ -174,11 +162,7 @@ export function innerFrame(rings) {
   return { cx, cy, ux, uy, vx, vy, A: Math.max(3, A * 0.3), B: Math.max(2.5, B * 0.3), fitted: false };
 }
 
-// Approximate model when there is no reliable footprint: a rectangle sized from units and storeys,
-// always drawn hatched and labelled as not sourced.
-// Wings of a footprint: up to `max` large rectangles inscribed in the outline, aligned with its dominant
-// wall direction, largest first. An L-shaped building gets two wings, a U three, a plain slab one, so
-// the illustrative corridors follow the real plan shape. Returns innerFrame-style frames (u = long axis).
+// Up to `max` large rectangles inscribed in the outline, so an L-shaped building gets two wings and a U three.
 export function wingFrames(rings, { max = 3, minSide = 6 } = {}) {
   // candidate axes: the dominant wall direction (modulo 90°), the minimum-area box, the longest walls
   let sx = 0, sy = 0;
@@ -267,7 +251,9 @@ export function storeyLayout(entry, bodies) {
   const H = Math.max(...bodies.map((m) => m.top));
   const storeys = Math.max(1, Math.round(entry.storeys || main.top / 3));
   const fh = Math.min(4.6, Math.max(2.4, main.top / storeys));
+  // How many storeys a part spans.
   const levels = (m) => Math.max(1, Math.round((m.top - m.base) / fh));
+  // The storey a part starts on.
   const baseLevel = (m) => Math.round(m.base / fh);
   return { main, H, storeys, fh, levels, baseLevel, topLevel: (m) => baseLevel(m) + levels(m) };
 }

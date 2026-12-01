@@ -1,22 +1,4 @@
-"""Build the homepage hero: a simplified wireframe atlas of downtown Toronto.
-
-Every line in the hero comes from City of Toronto Open Data (Open Government Licence – Toronto):
-  - Buildings   "3D Massing" (2025)             data/raw/massing_2025/3DMassingShapefile_2025_WGS84.*
-                footprints simplified (Douglas-Peucker, SIMPLIFY_M) and heights rounded to 1 m
-  - Streets     "Toronto Centreline (TCL)" v2     data/raw/centreline/centreline_v2_4326.csv
-                https://open.toronto.ca/dataset/toronto-centreline-tcl/
-  - Shoreline   the "Major Shoreline" features of the same Centreline file
-  - Rentals     RentSafeTO buildings whose footprint was matched reliably by scripts/build_massing.py
-                (provenance "massing" in dashboard/data/massing); approximate matches are left out
-
-Nothing is traced from map imagery and nothing is invented: small footprints are dropped, shapes are
-simplified, and lanes, trails and minor features are left out. That simplification is the only artistic
-choice, and the page says so.
-
-Output  dashboard/data/hero/toronto-hero.json    compact, integer metres (x east, y north of ORIGIN)
-        dashboard/data/hero/toronto-hero.svg     static fallback drawn with the same projection as the page
-Run     python3 scripts/build_hero.py            (standard library only; needs both raw files above)
-"""
+# Builds the homepage drawing of downtown Toronto (dashboard/data/hero/) from the 3D Massing, the Centreline and the massing shards.
 import csv
 import json
 import math
@@ -64,8 +46,8 @@ def in_box(lon, lat):
     return WEST <= lon <= EAST and SOUTH <= lat <= NORTH
 
 
+# Turns a list of points into one delta-encoded list of integers.
 def flat(points):
-    """[(x, y), ...] -> [x0, y0, dx1, dy1, ...] (delta-encoded integers)."""
     out, px, py = [], 0, 0
     for i, (x, y) in enumerate(points):
         out += [x, y] if i == 0 else [x - px, y - py]
@@ -112,8 +94,8 @@ def buildings():
     return out
 
 
+# Collects the footprints of RentSafeTO buildings that build_massing.py matched reliably.
 def rentals():
-    """Footprints of RentSafeTO buildings that the massing build matched reliably."""
     found = []
     pts = {r['rsn']: r for r in latest_buildings()}
     for name in os.listdir(SHARDS):
@@ -235,9 +217,8 @@ FALLBACK_MIN_TOP = 70
 FRAME_ASPECT = 1.3      # width : height of the framed drawing   # the fallback draws streets, the shoreline and only the taller buildings
 
 
+# Finds the box around everything drawn, so the page and the static SVG line up on the same pixels.
 def content_frame(doc, margin=0.03):
-    """Projected box [x0, y0, x1, y1] around what is actually drawn (building walls and roofs, streets, shoreline)
-    for the default view. The page and the fallback both fit this box, so they land on the same pixels."""
     b, e = math.radians(BEARING), math.radians(ELEVATION)
     fx, fy = math.sin(b), math.cos(b)
     sx = lambda x, y: x * fy - y * fx

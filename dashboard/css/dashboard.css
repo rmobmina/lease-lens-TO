@@ -1,5 +1,4 @@
-/* LeaseLens: base elements and the existing chart components (the atlas shell is in atlas.css).
-   Every colour comes from tokens.css. */
+/* Base elements and chart components; every colour comes from tokens.css. */
 
 /* Tokens (colours, type, shape) live in tokens.css. */
 
@@ -11,8 +10,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.2; }
 :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); border-radius: var(--radius-sm); }
-/* Headings, landmarks and panels take focus only so screen readers land in the right place when a view opens
-   (tabindex="-1"). They are not controls, so they never draw a ring, whatever the browser's focus heuristic says. */
+/* Headings and panels take focus only for screen readers, so they never draw a focus ring. */
 :is(h1, h2, h3, main, aside, section, article, .popover)[tabindex="-1"]:focus { outline: none; }
 ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 [hidden] { display: none !important; }
@@ -30,9 +28,7 @@ h1, h2, h3 { line-height: 1.2; }
 
 /* ---- app shell: see atlas.css (top bar, map, rails, depth) ---------------- */
 .filter-note { font-size: var(--text-sm); color: var(--muted); }
-/* Display settings: one header button (the old theme toggle's place and look) opening a small panel of
-   segmented choices (theme, text size, contrast, typeface, motion). The panel hangs from the button's right
-   edge, above the map and its controls. A theme change is revealed from the button (main.js). */
+/* Display settings: a header button opening a small panel of segmented choices. */
 .display { position: relative; flex: none; }
 .theme-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3) 0 var(--space-2); font: inherit; font-size: var(--text-base); font-weight: var(--weight-semibold);
   color: var(--ink); background: var(--surface); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-sm); cursor: pointer;
@@ -56,8 +52,7 @@ h1, h2, h3 { line-height: 1.2; }
 .display-note { font-size: var(--text-xs); color: var(--muted); line-height: var(--leading-snug); }
 @media (prefers-reduced-motion: reduce) { .display-panel { animation: none; } }
 
-/* The theme change: a circular reveal from the toggle (View Transitions). Named elements are flattened into the
-   one root snapshot while it runs, so the whole page changes together. */
+/* The theme change is a circular reveal from the button, with the whole page in one snapshot. */
 :root.theme-vt * { view-transition-name: none !important; }
 :root.theme-vt::view-transition-old(root), :root.theme-vt::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 :root.theme-vt::view-transition-old(root) { z-index: 1; }
@@ -128,8 +123,7 @@ select:hover, input[type="search"]:hover { border-color: var(--muted); }
 .seg-full legend { grid-column: 1 / -1; }
 .seg-full span { padding: 0 var(--space-1); font-size: var(--text-base); }
 
-/* Buttons: one shape, three weights (primary, default, quiet). Feedback is quick and small: colour on hover,
-   a 1 px settle on press, the shared focus ring. No scaling, glow or lift. */
+/* Buttons: one shape in three weights, with small, quick feedback. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); font: inherit; font-size: var(--text-base); font-weight: var(--weight-semibold); line-height: 1; border-radius: var(--radius-sm); padding: 0 var(--space-4); height: 38px; cursor: pointer; border: var(--border-width) solid var(--border-control); background: var(--surface); color: var(--ink); white-space: nowrap; text-decoration: none;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-press) var(--ease-out); }
 .btn:hover { background: var(--surface-2); border-color: var(--muted); }
@@ -256,9 +250,7 @@ svg g.row:focus { outline: none; }
 svg g.row:focus-visible .row-hit { stroke: var(--focus); stroke-width: 2px; }
 svg g.row.selected .row-hit { fill: var(--surface-2); stroke: var(--select); stroke-width: 1.5px; }
 
-/* ---- inspection fingerprint (novel view) ------------------------------------
-   Reads like a page of a feature story: one column of text, charts that sit on the page
-   rather than in cards, annotations next to the marks they describe. */
+/* The building comparison reads like a page: one column of text, charts on the page, notes beside their marks. */
 .fp-wrap { max-width: 1120px; }
 .fp-intro { max-width: 46em; margin-bottom: var(--space-5); }
 .fp-intro h1 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-family: var(--font-display); font-size: clamp(28px, 3vw, 40px); font-weight: var(--weight-bold); letter-spacing: var(--tracking-display); line-height: var(--leading-tight); text-wrap: balance; }
@@ -530,9 +522,7 @@ svg .fp-city-title { font-size: var(--text-xs); }
 }
 
 
-/* ---- Compare buildings: colour. Each building keeps one identity colour (A navy, B royal blue) on its card, its
-   bars, its chips and its markers, so the pair can be followed from chart to chart without reading labels twice.
-   Ratings keep the red ramp (--fp-*); text stays in ink tokens, with a coloured mark beside it for identity. ---- */
+/* Compare buildings keeps one identity colour per building across every chart; ratings keep the red ramp. */
 .fp-card { position: relative; overflow: visible; border-top: 4px solid var(--cmp-a);
   background: linear-gradient(180deg, color-mix(in srgb, var(--cmp-a-soft) 70%, var(--surface)) 0, var(--surface) 72%); }
 .fp-card[data-slot="b"] { border-top-color: var(--cmp-b); background: linear-gradient(180deg, color-mix(in srgb, var(--cmp-b-soft) 70%, var(--surface)) 0, var(--surface) 72%); }

@@ -1,7 +1,4 @@
-// Tests for the Explore atlas (dashboard/js/atlas/), run against the real files: the RentSafeTO CSVs,
-// the City ward boundaries and the 3D Massing shards. They check that the map says what the data says
-// (choropleth shares, cluster counts, positions) and that the interaction rules hold (zoom hysteresis,
-// addresses, legacy links, search order).
+// Tests for the Explore map, run against the real CSVs, ward boundaries and massing shards.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -29,6 +26,7 @@ const inRing = (x, y, ring) => {
   }
   return inside;
 };
+// Whether a point is inside a multipolygon, outside its holes.
 const inMulti = (lon, lat, mp) => mp.some((poly) => inRing(lon, lat, poly[0]) && !poly.slice(1).some((h) => inRing(lon, lat, h)));
 
 // ---- ward boundaries -----------------------------------------------------------------------------------

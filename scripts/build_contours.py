@@ -1,6 +1,4 @@
-# Generates the homepage's decorative topographic contours (dashboard/assets/home/contours.svg): isolines of one
-# smooth, non-periodic field, so the pattern never visibly repeats. Standard library only.
-# Run  python3 scripts/build_contours.py dashboard/assets/home/contours.svg
+# Draws the homepage's decorative contour lines (dashboard/assets/home/contours.svg): python3 scripts/build_contours.py dashboard/assets/home/contours.svg
 import math, sys
 W, H, STEP = 1600, 1000, 6
 bumps = [(-0.18,0.10,520,1.0),(0.30,0.05,380,-0.7),(0.62,0.18,460,0.9),(0.95,0.02,420,-0.6),(1.10,0.55,560,0.8),

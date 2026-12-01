@@ -1,5 +1,4 @@
-// Renter tools, checked against the real data: the shortlist (storage and its side-by-side columns), the
-// landlord questions, the outdated-score rule, and the slope chart's one-line-per-building summary.
+// Tests for the renter tools against the real data: shortlist, landlord questions, outdated scores and the slope chart summary.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import * as d3 from 'd3';
@@ -18,6 +17,7 @@ before(async () => {
   table = await import('../dashboard/js/components/building-table.js');
 });
 
+// An in-memory stand-in for localStorage.
 const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 
 test('outdated scores: measured from the newest inspection in the data, flagged past 2 years', () => {
@@ -76,6 +76,7 @@ test('landlord questions: one per item rated poorly, lowest mark first, in both 
       assert.ok(out.every((q, i, a) => q.question.endsWith('?') && (i === 0 || a[i - 1].rating <= q.rating)));
     }
   }
+  // The landlord question for one low-rated item.
   const one = (col) => asks.landlordQuestions({ era: 'cur', ratings: { [col]: 1 }, naCats: [] }, [col], model.itemLabel)[0].question;
   assert.match(one('PEST CONTROL LOG'), /^Can I see the current pest control log\?$/, 'a record item asks for the record');
   assert.match(one('COMMON AREA PESTS'), /pests in the building/);
