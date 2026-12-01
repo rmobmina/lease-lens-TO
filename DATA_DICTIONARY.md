@@ -1,8 +1,6 @@
-# LeaseLens data dictionary
+# LeaseLens Data Dictionary
 
-This file lists every field in every dataset LeaseLens ships. It was checked against the files in this repository and the code that reads them: [`shared/js/data.js`](shared/js/data.js) loads the CSV files, and [`dashboard/js/xray/massing-data.js`](dashboard/js/xray/massing-data.js), [`dashboard/js/atlas/map.js`](dashboard/js/atlas/map.js) and [`dashboard/js/home/hero-atlas.js`](dashboard/js/home/hero-atlas.js) load the JSON files. Counts are from the committed files.
-
-All sources are City of Toronto Open Data, published under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/).
+This file lists every field in every dataset LeaseLens ships.
 
 ## Contents
 
