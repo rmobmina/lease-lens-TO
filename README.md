@@ -4,23 +4,14 @@ A visual guide to Toronto’s rental building inspections, created by Reena Obmi
 
 It draws on the City of Toronto’s **RentSafeTO** apartment building evaluations to help renters explore inspection scores, see which items need attention, and track how scores change over time.
 
-**[Explore the Application →](https://lease-lens-flame.vercel.app/dashboard/)** · **[▶ Watch the project video](https://youtu.be/6BDoYHAGhUI)** · **[Data dictionary](DATA_DICTIONARY.md)**
+**[Explore the Application →](https://lease-lens-flame.vercel.app/dashboard/)** 
 
-[![LeaseLens project video on YouTube](https://img.youtube.com/vi/6BDoYHAGhUI/hqdefault.jpg)](https://youtu.be/6BDoYHAGhUI)
-
-*The project video: a walkthrough of the story and the main features (opens on YouTube).*
-
-![LeaseLens homepage: the headline ‘Your next home is more than a score.’ beside an architectural line drawing of downtown Toronto, with evaluated rental buildings drawn in blue](docs/screenshots/homepage.webp)
+[![LeaseLens homepage: the headline ‘Your next home is more than a score.’ beside an architectural line drawing of downtown Toronto, with evaluated rental buildings drawn in blue](docs/screenshots/homepage.webp)](https://youtu.be/6BDoYHAGhUI)
 
 ## Contents
 
 1. [What is LeaseLens?](#what-is-leaselens)
-2. [The data story](#the-data-story)
-   - [Where you look matters](#1-where-you-look-matters)
-   - [The same score can hide different issues](#2-the-same-score-can-hide-different-issues)
-   - [One inspection is a snapshot](#3-one-inspection-is-a-snapshot)
-3. [The story, step by step](#the-story-step-by-step)
-4. [Features](#features)
+2. [Features](#features)
    - [Explore and address search](#explore-and-address-search)
    - [Building summary](#building-summary)
    - [Building X-Ray](#building-x-ray)
@@ -28,18 +19,16 @@ It draws on the City of Toronto’s **RentSafeTO** apartment building evaluation
    - [Score history](#score-history)
    - [Display settings](#display-settings)
    - [About](#about)
-5. [How to run LeaseLens](#how-to-run-leaselens)
+3. [How to run LeaseLens](#how-to-run-leaselens)
    - [Use the website](#use-the-website)
    - [Run it on your own computer](#run-it-on-your-own-computer)
    - [Run the checks](#run-the-checks)
-   - [Build for production](#build-for-production)
-6. [Libraries used](#libraries-used)
+4. [Libraries used](#libraries-used)
    - [Loaded by the website](#loaded-by-the-website)
    - [Used for development](#used-for-development)
    - [Hosting](#hosting)
-7. [Data](#data)
-8. [Project folders](#project-folders)
-9. [Credits](#credits)
+5. [Data](#data)
+6. [Credits](#credits)
 
 ## What is LeaseLens?
 
@@ -47,83 +36,7 @@ When you rent an apartment in Toronto, the City may have inspected the building.
 
 LeaseLens helps first-time renters look past that single number. You can search for a building and see where it sits in the city. You can see what the inspectors actually found, and how its score has changed over time.
 
-## The data story
-
-**Your next home is more than a score.**
-
-Most buildings score highly. Half of the 3,590 buildings inspected under the current system scored 92 or more, and the middle half scored between 87 and 96. When so many scores are close together, the number alone doesn't tell you much. LeaseLens shows three things the score hides.
-
-### 1. Where you look matters
-
-![Map of Toronto's 25 wards shaded from blue to red, with Davenport outlined and labelled ‘26% scored 81 or below’. The story caption reads: In Davenport, 24 of 92 evaluated buildings (26%) scored 81 or below, more than twice the citywide 11%](docs/screenshots/story-3-location.webp)
-*Davenport highlighted in the guided story. Red wards have more low-scoring buildings than the city average; blue wards have fewer. Striped wards have fewer than 30 evaluated buildings, so their share is less certain.*
-
-Low scores are not spread evenly across Toronto. LeaseLens marks a building as being in the city's **lowest-scoring 10%** if its latest score is 81 or below. Because many buildings are tied at 81, this group is 11% of all buildings.
-
-- In **Davenport**, 24 of 92 buildings (**26%**) are in that group, more than twice the city average.
-- In **Don Valley West**, only 5 of 170 (**3%**) are.
-
-These figures compare the 21 wards that have at least 50 inspected buildings.
-
-### 2. The same score can hide different issues
-
-![Two buildings that both scored 92 compared by inspection category. 200 Jameson Ave, on the left, has 5 of 10 safety and records items and 1 of 13 shared spaces items rated low, shown in red. 77 Quebec Ave, on the right, has no items rated low; its bars are all blue](docs/screenshots/story-5-compare.webp)
-*Two buildings with the same score, compared by inspection category. Red marks items rated 0 or 1; blue marks items rated 2 or 3.*
-
-**200 Jameson Ave** and **77 Quebec Ave** are in the same ward, and both scored **92**. But inspectors found different things.
-
-- At **200 Jameson Ave**, 6 items were rated low (1 out of 3). Five were records the landlord must keep or post: the electrical safety plan, tenant notification board, state of good repair plan, pest control log and vital service plan. The sixth was the hallway walls and ceilings.
-- At **77 Quebec Ave**, no items were rated low.
-
-### 3. One inspection is a snapshot
-
-![Every evaluation of 77 Quebec Ave on a timeline: under the current system the score rose from 85 in 2024 to 92 in 2026, drawn as a solid line. Earlier scores of 71, 67 and 74 from the 2017 to 2023 system are a separate dashed line on a shaded background, not joined to the newer ones](docs/screenshots/story-6-history.webp)
-*Score history for 77 Quebec Ave. Scores from the old and new systems are shown side by side but never joined.*
-
-Scores change from one inspection to the next. **77 Quebec Ave** went from **85** in August 2024 to **92** in September 2026. Across the city, a building's next score was higher 64% of the time and lower 29% of the time. That's based on 3,216 pairs of back-to-back inspections.
-
-**Watch out for the 2023 change.** The City changed how it scores buildings in 2023:
-
-| | Before 2023 | Since 2023 |
-|---|---|---|
-| What is rated | 20 categories | Up to 50 items |
-| Rating scale | 1 to 5 | 1 to 3 (0 if an item couldn't be inspected) |
-
-Because the two systems measure different things, their scores can't be compared directly. LeaseLens shows older scores as a separate dashed line and never connects them to newer ones.
-
-## The story, step by step
-
-The guided story, **Beyond the Score**, opens from **Story** in the header or **Follow the story** on the homepage. It has seven steps. Each asks one question, answers it in a few sentences, and moves the map, the X-Ray or a chart to show the answer. Every number is computed from the data when the page loads; the figures below are from the committed data.
-
-**1. What does a building’s score tell you?** You’ve found an apartment in a building that scored 92. The map shows the whole city.
-
-![Story step 1 of 7, ‘What does a building’s score tell you?’, over the map of Toronto’s wards](docs/screenshots/story-1-setting.webp)
-*Step 1 sets the scene: a 92 out of 100, and what you’d want to know before booking a viewing.*
-
-**2. How does a 92 compare with other buildings?** It’s right in the middle: half of all 3,590 buildings scored 92 or more, and the middle half sit between 87 and 96, a band just 9 points wide.
-
-![Story step 2: a histogram of the latest score of 3,590 buildings, bunched between 80 and 100, with the median of 92 marked and the middle half, 87 to 96, shaded](docs/screenshots/story-2-distribution.webp)
-*Step 2: most scores sit in a narrow band near the top, so the number alone can’t tell buildings apart.*
-
-**3. Does it matter where you look?** Yes. In Davenport, 24 of 92 evaluated buildings (26%) scored 81 or below, more than twice the citywide 11%. *Compare all wards* opens the ward comparison. (Screenshot in [Where you look matters](#1-where-you-look-matters).)
-
-**4. What did inspectors actually find?** The story flies to 200 Jameson Ave and opens its X-Ray. It scored 92, the city’s middle score, yet 6 of its 45 rated items were low, and 5 of those are in safety and records: the plans, logs and notices a landlord must keep. *Open the cutaway* and then *Focus on records* step through the model; *Citywide problems* opens the most common problems across the city.
-
-![Story step 4: the X-Ray of 200 Jameson Ave in Focus mode on safety and records. The inspection board is shown flat in the corner of the viewer: five red tiles rated 1 (electrical, pest control, repair plan, notices and vital services) and five blue tiles rated 2 or 3; the side panel lists the poorly rated records](docs/screenshots/story-4-building.webp)
-*Step 4, after* Focus on records*: the safety and records board for 200 Jameson Ave, where 5 of its 6 low ratings are.*
-
-**5. Can two buildings with the same score have different problems?** Yes. 200 Jameson Ave and 77 Quebec Ave, both in Parkdale-High Park, both scored 92. Inspectors rated 6 items low at the first and none at the second. *Show every item* lists all 50 items side by side. (Screenshot in [The same score can hide different issues](#2-the-same-score-can-hide-different-issues).)
-
-**6. Has the score changed over time?** Often, yes. 77 Quebec Ave scored 85 in August 2024, then 92 in September 2026. Across 3,216 re-inspections, 64% scored higher and 29% lower. *All re-inspections* opens the citywide chart. (Screenshot in [One inspection is a snapshot](#3-one-inspection-is-a-snapshot).)
-
-**7. What should you check before signing a lease?** Three checks, each linked to the part of LeaseLens that answers it: compare the area, check the history, and read the inspection.
-
-![Story step 7, ‘What should you check before signing a lease?’, with three numbered checks: 01 Compare the area, 02 Check the history, 03 Read the inspection, each with a link](docs/screenshots/story-7-resolution.webp)
-*Step 7 ends the story with three checks and a button to explore a building yourself.*
-
 ## Features
-
-Each feature lists what a renter can use it for. All screenshots show the real website with real City data.
 
 ### Explore and address search
 
@@ -268,13 +181,7 @@ npm test           # 116 tests, run against the real data
 npm run check      # checks that every JavaScript file parses
 ```
 
-### Build for production
-
-There is **no build step**: the repository is the production site. Vercel serves the repository root as static files with no build command, and [`vercel.json`](vercel.json) only redirects `/` to `/dashboard/`. To publish your own copy, import the repository into Vercel (Framework preset: *Other*, build command and output directory left empty), or copy the `dashboard/`, `shared/` and `data/` folders to any static host, keeping them side by side.
-
 ## Libraries used
-
-LeaseLens doesn't use a framework, a bundler or a build step. The website loads a few libraries straight from public CDNs, so there's nothing to install to view it. Everything else (the charts, map layers, story and 3D scene) is our own code in `dashboard/js/` and `shared/js/`.
 
 ### Loaded by the website
 
@@ -307,44 +214,7 @@ The public website is hosted on [Vercel](https://vercel.com/) as plain static fi
 
 ## Data
 
-All data comes from **City of Toronto Open Data**, under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/). Every field of every file is described in the **[data dictionary](DATA_DICTIONARY.md)**: its meaning, type, allowed values, missing values, and how the files join.
-
-| File | What it is |
-|---|---|
-| [`data/apartment_building_evaluations_pre_2023.csv`](data/apartment_building_evaluations_pre_2023.csv) | 11,760 inspections from September 2017 to May 2023 (old scoring system) |
-| [`data/apartment_building_evaluations_2023_current.csv`](data/apartment_building_evaluations_2023_current.csv) | 6,806 inspections from June 2023 to September 2026 (current scoring system) |
-| [`dashboard/data/massing/`](dashboard/data/massing/) | Building outlines and heights for the X-Ray, made from the City's 3D Massing by `scripts/build_massing.py` |
-| [`dashboard/data/wards/toronto-wards.json`](dashboard/data/wards/toronto-wards.json) | Ward boundaries for the map, simplified by `scripts/build_wards.py` |
-| [`dashboard/data/hero/`](dashboard/data/hero/) | The homepage drawing, made by `scripts/build_hero.py` |
-| [`data/raw/wards/city-wards-data-4326.geojson`](data/raw/wards/city-wards-data-4326.geojson) | The City's ward boundaries, unchanged; the input to `scripts/build_wards.py` |
-
-The raw City Wards file the ward script reads is committed in [`data/raw/wards/`](data/raw/wards/). The 3D Massing and Toronto Centreline files are too large for the repository. The [data dictionary](DATA_DICTIONARY.md#raw-inputs-and-rebuilding-the-data) gives the download links and the commands to rebuild. How LeaseLens cleans the data, and which rows it leaves out, is in [Data quality and cleaning](DATA_DICTIONARY.md#data-quality-and-cleaning).
-
-## Project folders
-
-```
-lease-lens/
-├── dashboard/        The website
-│   ├── index.html    The single page that holds every view
-│   ├── css/          Styles: colours, type, layout (light and dark themes)
-│   ├── js/           The app's code
-│   │   ├── main.js       Starts the app, handles navigation between views
-│   │   ├── model.js      Turns the inspection records into scores, rankings and comparisons
-│   │   ├── app/          Routes, the display settings panel, and the open and close animation
-│   │   ├── atlas/        The Explore map and address search
-│   │   ├── home/         The homepage drawing
-│   │   ├── sections/     Each view: building card, X-Ray, comparison, analysis panels
-│   │   ├── story/        The guided story, Beyond the Score
-│   │   └── xray/         The 3D Building X-Ray: scene, building, rooms, board, data loading
-│   └── data/         Processed map, 3D and homepage data
-├── shared/js/        Loads and cleans the two CSV files (used by the dashboard and the tests)
-├── data/             The RentSafeTO CSV files, and raw/wards/ (the City ward boundaries)
-├── DATA_DICTIONARY.md  Every field of every dataset
-├── scripts/          Python scripts that prepare the processed data
-├── tests/            Automated tests, run against the real data
-├── story/            An earlier prototype chapter (score changes over time)
-└── docs/             README screenshots, the massing match report and a process-book entry
-```
+All data comes from **City of Toronto Open Data**, under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/). Every field of every file and how it is used for this project is described in the **[data dictionary](DATA_DICTIONARY.md)**.
 
 ## Credits
 
@@ -355,7 +225,5 @@ lease-lens/
 - [Toronto Centreline](https://open.toronto.ca/dataset/toronto-centreline-tcl/): streets in the homepage drawing
 
 **Base map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-
-**Team:** Reena Obmina, Tess Madison and Hargun Badhesha, for **CSC316: Data Visualization**, University of Toronto.
 
 LeaseLens is an independent student project. It is not an official City of Toronto service. The code is released under the [MIT License](LICENSE).
